@@ -1,0 +1,610 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Login — Red EYE Gujarat State Police Surveillance Command Portal</title>
+
+    <!-- Google Fonts: Inter & JetBrains Mono -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+
+    <!-- FontAwesome 6 Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+
+    <style>
+        :root {
+            --bg-base: #040810;
+            --bg-card: #0b1120;
+            --bg-surface: #0f172a;
+            --border-dim: rgba(30, 41, 59, 0.8);
+            --border-bright: rgba(0, 210, 255, 0.35);
+            --border-red: rgba(239, 68, 68, 0.4);
+
+            --accent-cyan: #00d2ff;
+            --accent-red: #ef4444;
+            --accent-green: #00e676;
+            --accent-yellow: #ffd600;
+
+            --text-main: #f8fafc;
+            --text-muted: #94a3b8;
+            --text-dim: #64748b;
+
+            --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+            --font-mono: 'JetBrains Mono', monospace;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            background-color: var(--bg-base);
+            color: var(--text-main);
+            font-family: var(--font-sans);
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            position: relative;
+            overflow-x: hidden;
+            background-image: 
+                radial-gradient(circle at 50% 20%, rgba(0, 210, 255, 0.08) 0%, transparent 55%),
+                radial-gradient(circle at 80% 80%, rgba(239, 68, 68, 0.06) 0%, transparent 45%),
+                linear-gradient(rgba(255, 255, 255, 0.02) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(255, 255, 255, 0.02) 1px, transparent 1px);
+            background-size: 100% 100%, 100% 100%, 36px 36px, 36px 36px;
+        }
+
+        /* Ambient scanline backdrop */
+        .ambient-grid {
+            position: absolute;
+            inset: 0;
+            pointer-events: none;
+            background: radial-gradient(circle at center, transparent 30%, rgba(4, 8, 16, 0.85) 90%);
+        }
+
+        /* Tactical Container */
+        .login-wrapper {
+            position: relative;
+            z-index: 10;
+            width: 100%;
+            max-width: 460px;
+            padding: 24px;
+        }
+
+        /* Brand Header */
+        .login-brand {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 14px;
+            margin-bottom: 24px;
+            text-align: left;
+        }
+
+        .brand-badge {
+            width: 52px;
+            height: 52px;
+            border-radius: 14px;
+            background: linear-gradient(135deg, rgba(239, 68, 68, 0.2), rgba(185, 28, 28, 0.35));
+            border: 2px solid rgba(239, 68, 68, 0.6);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            box-shadow: 0 0 25px rgba(239, 68, 68, 0.3);
+            flex-shrink: 0;
+        }
+
+        .radar-spin {
+            font-size: 24px;
+            animation: radarPulse 2.4s ease-in-out infinite alternate;
+        }
+
+        @keyframes radarPulse {
+            0% { transform: scale(0.95); opacity: 0.8; }
+            100% { transform: scale(1.08); opacity: 1; filter: drop-shadow(0 0 8px #ef4444); }
+        }
+
+        .brand-text h1 {
+            font-size: 24px;
+            font-weight: 800;
+            letter-spacing: -0.5px;
+            color: #fff;
+            line-height: 1.1;
+        }
+
+        .brand-text h1 span {
+            color: var(--accent-red);
+            font-weight: 900;
+        }
+
+        .brand-text p {
+            font-size: 11px;
+            color: var(--text-muted);
+            margin-top: 4px;
+            line-height: 1.3;
+            max-width: 320px;
+        }
+
+        /* Glassmorphic Tactical Card */
+        .login-card {
+            background: rgba(11, 17, 32, 0.88);
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            border: 1px solid var(--border-bright);
+            border-radius: 16px;
+            box-shadow: 0 20px 50px rgba(0, 0, 0, 0.85), 0 0 40px rgba(0, 210, 255, 0.12);
+            padding: 32px 28px 24px 28px;
+            position: relative;
+            overflow: hidden;
+            transition: all 0.3s ease;
+        }
+
+        /* Level 4 Clearance Banner */
+        .security-banner {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            background: rgba(15, 23, 42, 0.9);
+            border: 1px solid rgba(0, 210, 255, 0.2);
+            border-radius: 8px;
+            padding: 8px 12px;
+            margin-bottom: 22px;
+            font-size: 11px;
+        }
+
+        .security-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            color: var(--accent-cyan);
+            font-weight: 700;
+            letter-spacing: 0.5px;
+            font-family: var(--font-mono);
+        }
+
+        .status-dot {
+            width: 7px;
+            height: 7px;
+            background: var(--accent-green);
+            border-radius: 50%;
+            box-shadow: 0 0 8px var(--accent-green);
+            animation: pulseGreen 1.5s infinite;
+        }
+
+        @keyframes pulseGreen {
+            0% { opacity: 0.4; }
+            50% { opacity: 1; }
+            100% { opacity: 0.4; }
+        }
+
+        .form-group {
+            margin-bottom: 18px;
+        }
+
+        .form-label {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 11px;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.6px;
+            color: var(--accent-cyan);
+            margin-bottom: 6px;
+        }
+
+        .input-group {
+            position: relative;
+            display: flex;
+            align-items: center;
+        }
+
+        .input-icon {
+            position: absolute;
+            left: 14px;
+            color: var(--text-dim);
+            font-size: 14px;
+            transition: color 0.2s ease;
+            pointer-events: none;
+        }
+
+        .form-input {
+            width: 100%;
+            background: rgba(15, 23, 42, 0.95);
+            border: 1px solid var(--border-dim);
+            border-radius: 8px;
+            padding: 12px 14px 12px 42px;
+            color: var(--text-main);
+            font-size: 13px;
+            font-family: var(--font-sans);
+            outline: none;
+            transition: all 0.2s ease;
+        }
+
+        .form-input:focus {
+            border-color: var(--accent-cyan);
+            background: rgba(15, 23, 42, 1);
+            box-shadow: 0 0 0 3px rgba(0, 210, 255, 0.15);
+        }
+
+        .form-input:focus + .input-icon {
+            color: var(--accent-cyan);
+        }
+
+        .btn-toggle-pwd {
+            position: absolute;
+            right: 12px;
+            background: none;
+            border: none;
+            color: var(--text-dim);
+            cursor: pointer;
+            padding: 4px;
+            font-size: 13px;
+            transition: color 0.2s ease;
+        }
+
+        .btn-toggle-pwd:hover {
+            color: var(--accent-cyan);
+        }
+
+        /* RBAC Role Switcher */
+        .role-selector {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 6px;
+            margin-bottom: 16px;
+        }
+
+        .role-chip {
+            background: rgba(15, 23, 42, 0.7);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            color: var(--text-muted);
+            padding: 8px 4px;
+            border-radius: 6px;
+            font-size: 11px;
+            font-weight: 600;
+            cursor: pointer;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 4px;
+            transition: all 0.2s;
+        }
+
+        .role-chip:hover {
+            border-color: var(--accent-cyan);
+            color: var(--text-main);
+        }
+
+        .role-chip.active {
+            background: rgba(0, 210, 255, 0.15);
+            border-color: var(--accent-cyan);
+            color: #38bdf8;
+            box-shadow: 0 0 10px rgba(0, 210, 255, 0.2);
+        }
+
+        /* Submit Button */
+        .btn-authorize {
+            width: 100%;
+            margin-top: 10px;
+            padding: 13px 20px;
+            border: none;
+            border-radius: 8px;
+            background: linear-gradient(135deg, #00d2ff 0%, #0077b6 100%);
+            color: #040810;
+            font-size: 13px;
+            font-weight: 800;
+            letter-spacing: 0.5px;
+            text-transform: uppercase;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            box-shadow: 0 4px 20px rgba(0, 210, 255, 0.35);
+            transition: all 0.2s ease;
+            position: relative;
+        }
+
+        .btn-authorize:hover {
+            background: linear-gradient(135deg, #38bdf8 0%, #0284c7 100%);
+            box-shadow: 0 6px 25px rgba(0, 210, 255, 0.5);
+            transform: translateY(-1px);
+        }
+
+        .btn-authorize:active {
+            transform: translateY(0);
+        }
+
+        .btn-authorize:disabled {
+            opacity: 0.7;
+            cursor: not-allowed;
+            transform: none;
+        }
+
+        /* Alert Feedback Boxes */
+        .alert-box {
+            display: none;
+            padding: 10px 14px;
+            border-radius: 8px;
+            font-size: 12px;
+            margin-bottom: 18px;
+            align-items: center;
+            gap: 10px;
+            animation: fadeIn 0.25s ease-out;
+        }
+
+        .alert-error {
+            background: rgba(239, 68, 68, 0.15);
+            border: 1px solid rgba(239, 68, 68, 0.5);
+            color: #fca5a5;
+        }
+
+        .alert-success {
+            background: rgba(0, 230, 118, 0.15);
+            border: 1px solid rgba(0, 230, 118, 0.5);
+            color: #86efac;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(-4px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .shake {
+            animation: shakeAnim 0.4s ease-in-out;
+        }
+
+        @keyframes shakeAnim {
+            0%, 100% { transform: translateX(0); }
+            20%, 60% { transform: translateX(-8px); }
+            40%, 80% { transform: translateX(8px); }
+        }
+
+        /* Footer Info */
+        .login-footer {
+            margin-top: 24px;
+            padding-top: 16px;
+            border-top: 1px solid rgba(255, 255, 255, 0.05);
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+            text-align: center;
+            font-size: 11px;
+            color: var(--text-dim);
+        }
+
+        .footer-badge {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            color: var(--text-muted);
+        }
+
+        .footer-badge i {
+            color: var(--accent-green);
+        }
+    </style>
+</head>
+<body>
+    <div class="ambient-grid"></div>
+
+    <div class="login-wrapper">
+        <!-- Brand Header (Matching Red EYE HUD Branding) -->
+        <div class="login-brand">
+            <div class="brand-badge">
+                <i class="fa-solid fa-eye radar-spin" style="color: #ef4444;"></i>
+            </div>
+            <div class="brand-text">
+                <h1><span>Red</span> EYE</h1>
+                <p>Gujarat State Police AI CCTV Surveillance & Tactical Command Center</p>
+            </div>
+        </div>
+
+        <!-- Tactical Auth Card -->
+        <div class="login-card" id="login-card">
+            <!-- Clearance Status Banner -->
+            <div class="security-banner">
+                <span class="security-badge" id="security-clearance-text">
+                    <i class="fa-solid fa-shield-halved"></i> LEVEL 4 CLEARANCE
+                </span>
+                <span class="security-badge" style="color: var(--text-dim); font-size: 10px;">
+                    <span class="status-dot"></span> SECURE GATEWAY
+                </span>
+            </div>
+
+            <!-- Multi-Department RBAC Role Selector -->
+            <div class="role-selector" id="role-selector">
+                <button type="button" class="role-chip active" data-user="police_admin" data-clearance="LEVEL 4 CLEARANCE">
+                    <i class="fa-solid fa-shield-halved"></i>
+                    <span>Police Admin</span>
+                </button>
+                <button type="button" class="role-chip" data-user="gujratpolice" data-clearance="LEVEL 4 CLEARANCE">
+                    <i class="fa-solid fa-building-shield"></i>
+                    <span>Gujarat Police</span>
+                </button>
+                <button type="button" class="role-chip" data-user="traffic_operator" data-clearance="LEVEL 2 CLEARANCE">
+                    <i class="fa-solid fa-traffic-light"></i>
+                    <span>Traffic Ops</span>
+                </button>
+                <button type="button" class="role-chip" data-user="transport_officer" data-clearance="LEVEL 1 CLEARANCE">
+                    <i class="fa-solid fa-truck-ramp-box"></i>
+                    <span>RTO Officer</span>
+                </button>
+            </div>
+
+            <!-- Error / Status Alert -->
+            <div class="alert-box alert-error" id="auth-alert-error">
+                <i class="fa-solid fa-triangle-exclamation" style="font-size: 14px; flex-shrink: 0;"></i>
+                <span id="auth-error-text">Invalid Officer ID or Security Access Key.</span>
+            </div>
+
+            <div class="alert-box alert-success" id="auth-alert-success">
+                <i class="fa-solid fa-circle-check" style="font-size: 14px; flex-shrink: 0;"></i>
+                <span id="auth-success-text">Clearance Verified. Transferring to Tactical Matrix...</span>
+            </div>
+
+            <!-- Authorization Form -->
+            <form id="form-login" autocomplete="off">
+                <div class="form-group">
+                    <label class="form-label" for="login-username">
+                        <span><i class="fa-solid fa-id-badge"></i> Officer / Terminal ID</span>
+                    </label>
+                    <div class="input-group">
+                        <i class="fa-solid fa-user-shield input-icon"></i>
+                        <input 
+                            type="text" 
+                            id="login-username" 
+                            class="form-input" 
+                            placeholder="Enter Username"
+                            required 
+                            autofocus
+                            value="police_admin"
+                        >
+                    </div>
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label" for="login-password">
+                        <span><i class="fa-solid fa-lock"></i> Command Access Key</span>
+                    </label>
+                    <div class="input-group">
+                        <i class="fa-solid fa-key input-icon"></i>
+                        <input 
+                            type="password" 
+                            id="login-password" 
+                            class="form-input" 
+                            placeholder="Enter Password" 
+                            required
+                        >
+                        <button type="button" class="btn-toggle-pwd" id="btn-toggle-pwd" title="Show / Hide Password">
+                            <i class="fa-solid fa-eye" id="pwd-icon"></i>
+                        </button>
+                    </div>
+                </div>
+
+                <button type="submit" class="btn-authorize" id="btn-submit">
+                    <i class="fa-solid fa-fingerprint"></i>
+                    <span id="btn-submit-text">Authorize & Enter Command Center</span>
+                </button>
+
+                <p style="margin-top: 14px; font-size: 11px; color: var(--text-muted);">Passwords are set in <code>.env</code>. If one is not set, the server prints a random password when it starts.</p>
+            </form>
+
+            <!-- Bottom Security Disclaimers -->
+            <div class="login-footer">
+                <div class="footer-badge">
+                    <i class="fa-solid fa-lock"></i>
+                    <span>SHA-256 HMAC Session • TLS Ready • Multi-Department RBAC</span>
+                </div>
+                <div>Gujarat State CCTV Surveillance, ICCC & Intelligence Network</div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Multi-Department Role Chip Selector
+        const roleChips = document.querySelectorAll(".role-chip");
+        const clearanceBadge = document.getElementById("security-clearance-text");
+        const inputUsername = document.getElementById("login-username");
+        const inputPassword = document.getElementById("login-password");
+
+        roleChips.forEach(chip => {
+            chip.addEventListener("click", () => {
+                roleChips.forEach(c => c.classList.remove("active"));
+                chip.classList.add("active");
+                const user = chip.dataset.user;
+                const clearance = chip.dataset.clearance;
+                inputUsername.value = user;
+                if (clearanceBadge) {
+                    clearanceBadge.innerHTML = `<i class="fa-solid fa-shield-halved"></i> ${clearance}`;
+                }
+            });
+        });
+
+        // Password Visibility Toggle
+        const btnTogglePwd = document.getElementById("btn-toggle-pwd");
+        const pwdIcon = document.getElementById("pwd-icon");
+
+        btnTogglePwd.addEventListener("click", () => {
+            if (inputPassword.type === "password") {
+                inputPassword.type = "text";
+                pwdIcon.classList.remove("fa-eye");
+                pwdIcon.classList.add("fa-eye-slash");
+            } else {
+                inputPassword.type = "password";
+                pwdIcon.classList.remove("fa-eye-slash");
+                pwdIcon.classList.add("fa-eye");
+            }
+        });
+
+        // Form Submit
+        const formLogin = document.getElementById("form-login");
+        const loginCard = document.getElementById("login-card");
+        const btnSubmit = document.getElementById("btn-submit");
+        const btnSubmitText = document.getElementById("btn-submit-text");
+        const alertError = document.getElementById("auth-alert-error");
+        const errorText = document.getElementById("auth-error-text");
+        const alertSuccess = document.getElementById("auth-alert-success");
+        const successText = document.getElementById("auth-success-text");
+
+        formLogin.addEventListener("submit", async (e) => {
+            e.preventDefault();
+
+            alertError.style.display = "none";
+            alertSuccess.style.display = "none";
+            loginCard.classList.remove("shake");
+
+            const username = document.getElementById("login-username").value.trim();
+            const password = inputPassword.value;
+
+            btnSubmit.disabled = true;
+            btnSubmitText.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Verifying Clearance...';
+
+            try {
+                const res = await fetch("/api/auth/login", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ username, password })
+                });
+
+                const data = await res.json();
+
+                if (res.ok && data.success) {
+                    alertSuccess.style.display = "flex";
+                    successText.textContent = "Clearance Verified. Redirecting to Tactical GIS Command Center...";
+
+                    // Save session token in localStorage as backup for websockets / headers
+                    if (data.token) {
+                        localStorage.setItem("redeye_token", data.token);
+                    }
+
+                    setTimeout(() => {
+                        window.location.href = "/";
+                    }, 650);
+                } else {
+                    loginCard.classList.add("shake");
+                    alertError.style.display = "flex";
+                    errorText.textContent = data.detail || "Access Denied. Invalid Officer ID or Security Access Key.";
+                    btnSubmit.disabled = false;
+                    btnSubmitText.innerHTML = '<i class="fa-solid fa-fingerprint"></i> Authorize & Enter Command Center';
+                    inputPassword.value = "";
+                    inputPassword.focus();
+                }
+            } catch (err) {
+                loginCard.classList.add("shake");
+                alertError.style.display = "flex";
+                errorText.textContent = "Network Error: Unable to reach Command Authentication Gateway.";
+                btnSubmit.disabled = false;
+                btnSubmitText.innerHTML = '<i class="fa-solid fa-fingerprint"></i> Authorize & Enter Command Center';
+            }
+        });
+    </script>
+</body>
+</html>

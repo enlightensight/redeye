@@ -1,0 +1,34 @@
+# Environment and Secrets
+.env
+*.env
+!.env.example
+
+# Local Certificates and Private Keys
+certs/
+*.pem
+*.key
+*.crt
+
+# Path artifacts
+c__/
+
+# Python bytecode & cache
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+
+# Data cache & ephemeral logs
+data/*.pkl
+data/*.db*
+data/evidence_frames/
+data/live_snapshots/
+data/recorded_streams/
+*.mp4
+*.log
+
+# IDE & OS files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

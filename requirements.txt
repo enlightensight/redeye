@@ -1,0 +1,16 @@
+fastapi
+uvicorn
+numpy
+opencv-python
+ultralytics
+torch
+torchvision
+easyocr
+requests
+google-genai
+pydantic
+transformers
+pillow
+einops
+timm
+python-multipart

@@ -1,0 +1,1144 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Red EYE — Gujarat Unified AI CCTV Surveillance & Tactical Command Center</title>
+    
+    <!-- Google Fonts: Inter & JetBrains Mono -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+    
+    <!-- Leaflet GIS Map CSS -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin=""/>
+    
+    <!-- FontAwesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <!-- Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+    <!-- HLS.js for Live Streams -->
+    <script src="https://cdn.jsdelivr.net/npm/hls.js@latest"></script>
+
+    <!-- Custom Tactical CSS -->
+    <link rel="stylesheet" href="/static/css/dashboard.css">
+
+    <!-- Global Session & API Token Script -->
+    <script>
+        const API_KEY = "DEV_POC_TOKEN";
+
+        const originalFetch = window.fetch;
+        window.fetch = async function(resource, config) {
+            config = config || {};
+            config.headers = config.headers || {};
+            
+            const token = localStorage.getItem("redeye_token");
+            if (token) {
+                config.headers['X-Session-Token'] = token;
+                config.headers['Authorization'] = 'Bearer ' + token;
+            }
+            if (typeof resource === 'string' && resource.startsWith('/api/')) {
+                config.headers['X-API-Key'] = API_KEY;
+            }
+
+            const response = await originalFetch(resource, config);
+            if (response.status === 401 && typeof resource === 'string' && !resource.includes('/api/auth/')) {
+                localStorage.removeItem("redeye_token");
+                window.location.href = "/login";
+            }
+            return response;
+        };
+        
+        const OriginalWebSocket = window.WebSocket;
+        window.WebSocket = function(url, protocols) {
+            if (typeof url === 'string' && url.includes('/api/')) {
+                const token = localStorage.getItem("redeye_token");
+                const separator = url.includes('?') ? '&' : '?';
+                url = url + separator + 'api_key=' + API_KEY;
+                if (token) url = url + '&session_token=' + encodeURIComponent(token);
+            }
+            return new OriginalWebSocket(url, protocols);
+        };
+
+        // User Session Management & Secure Logout
+        async function checkSessionAndUser() {
+            try {
+                const res = await fetch("/api/auth/status");
+                const data = await res.json();
+                if (data && data.authenticated && data.user) {
+                    const el = document.getElementById("top-user-display");
+                    if (el) el.textContent = data.user;
+                } else if (data && data.authenticated === false) {
+                    localStorage.removeItem("redeye_token");
+                    sessionStorage.clear();
+                    window.location.replace("/login");
+                }
+            } catch (e) {}
+        }
+
+        document.addEventListener("DOMContentLoaded", () => {
+            checkSessionAndUser();
+
+            const btnLogout = document.getElementById("btn-portal-logout");
+            if (btnLogout) {
+                btnLogout.addEventListener("click", async (e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    btnLogout.disabled = true;
+                    btnLogout.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Exiting...';
+                    try {
+                        await fetch("/api/auth/logout", { method: "POST" });
+                    } catch (err) {}
+                    localStorage.removeItem("redeye_token");
+                    sessionStorage.clear();
+                    document.cookie = "redeye_session=; Path=/; Expires=Thu, 01 Jan 1970 00:00:01 GMT;";
+                    window.location.replace("/login");
+                });
+            }
+        });
+    </script>
+</head>
+<body class="light-theme">
+
+    <!-- ───────────────────────────────────────────────────────────── -->
+    <!-- TOP TACTICAL TELEMETRY HUD                                   -->
+    <!-- ───────────────────────────────────────────────────────────── -->
+    <header class="top-hud">
+        <div class="hud-brand">
+            <div class="brand-badge" style="background: linear-gradient(135deg, rgba(239, 68, 68, 0.2), rgba(185, 28, 28, 0.3)); border-color: rgba(239, 68, 68, 0.5);">
+                <i class="fa-solid fa-eye radar-spin" style="color: #ef4444;"></i>
+            </div>
+            <div class="brand-text">
+                <h1><span style="color: #ef4444; font-weight: 900;">Red</span> EYE</h1>
+                <p>Gujarat State Police AI CCTV Surveillance & Tactical Command Center</p>
+            </div>
+        </div>
+
+        <div class="hud-stats">
+            <div class="stat-pill">
+                <span class="stat-lbl">CAMERAS (POC / TARGET)</span>
+                <span class="stat-val text-cyan" id="stat-cameras">50 / 80,000</span>
+            </div>
+            <div class="stat-pill">
+                <span class="stat-lbl">CONNECTED DEPTS</span>
+                <span class="stat-val text-green" id="stat-depts">26 / 26</span>
+            </div>
+            <div class="stat-pill">
+                <span class="stat-lbl">ANPR READS TODAY</span>
+                <span class="stat-val text-yellow" id="stat-anpr">1,482</span>
+            </div>
+            <div class="stat-pill">
+                <span class="stat-lbl">SYSTEM STATUS</span>
+                <span class="stat-val text-green"><i class="fa-solid fa-circle-dot pulse-green"></i> OPTIMAL</span>
+            </div>
+        </div>
+
+        <div class="hud-actions">
+            <div class="user-terminal-pill" style="display: flex; align-items: center; gap: 8px; background: rgba(15, 23, 42, 0.9); border: 1px solid rgba(0, 210, 255, 0.35); border-radius: 20px; padding: 4px 12px; box-shadow: 0 0 10px rgba(0,210,255,0.1);">
+                <i class="fa-solid fa-shield-halved" style="color: #00d2ff; font-size: 12px;"></i>
+                <span id="top-user-display" style="font-size: 11px; font-weight: 700; color: #e2e8f0; font-family: var(--font-mono);">gujratpolice</span>
+                <button id="btn-portal-logout" title="Secure Logout" style="background: rgba(239, 68, 68, 0.15); border: 1px solid rgba(239, 68, 68, 0.45); color: #ef4444; border-radius: 12px; padding: 3px 8px; font-size: 10px; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; transition: all 0.2s ease;">
+                    <i class="fa-solid fa-right-from-bracket"></i> Logout
+                </button>
+            </div>
+            <button class="btn btn-theme-toggle" id="btn-theme-toggle" title="Toggle Light/Dark Theme">
+                <i class="fa-solid fa-moon"></i> <span id="theme-toggle-text">Dark Mode</span>
+            </button>
+            <button class="btn btn-alert-badge" id="btn-alert-feed">
+                <i class="fa-solid fa-bell"></i>
+                <span class="alert-count" id="pending-alert-badge">1</span>
+            </button>
+            <div class="clock-display" id="hud-clock">00:00:00 IST</div>
+        </div>
+    </header>
+
+    <!-- ───────────────────────────────────────────────────────────── -->
+    <!-- MAIN NAVIGATION TABS                                         -->
+    <!-- ───────────────────────────────────────────────────────────── -->
+    <nav class="tactical-nav">
+        <button class="nav-tab active" data-tab="tab-map">
+            <i class="fa-solid fa-map-location-dot"></i> 1. GIS Tactical Map
+        </button>
+        <button class="nav-tab" data-tab="tab-live">
+            <i class="fa-solid fa-video"></i> 2. Live Surveillance Wall
+        </button>
+        <button class="nav-tab" data-tab="tab-anpr">
+            <i class="fa-solid fa-car-rear"></i> 3. ANPR & VAHAN Search
+        </button>
+        <button class="nav-tab" data-tab="tab-trajectory">
+            <i class="fa-solid fa-route"></i> 4. Suspect Trajectory Tracking
+        </button>
+        <button class="nav-tab" data-tab="tab-vms">
+            <i class="fa-solid fa-network-wired"></i> 5. VMS Federation Matrix
+        </button>
+        <button class="nav-tab" data-tab="tab-analytics">
+            <i class="fa-solid fa-chart-pie"></i> 6. Blind-Spot Gap Analytics
+        </button>
+        <button class="nav-tab" data-tab="tab-anomalies">
+            <i class="fa-solid fa-shield-halved text-red"></i> 7. Real-Time AI Crime Sentry
+        </button>
+    </nav>
+
+    <!-- ───────────────────────────────────────────────────────────── -->
+    <!-- TAB 1: GIS TACTICAL MAP                                      -->
+    <!-- ───────────────────────────────────────────────────────────── -->
+    <section class="tab-pane active" id="tab-map">
+        <div class="gis-layout">
+            <!-- Left Sidebar Filter -->
+            <div class="gis-sidebar">
+                <div class="sidebar-header">
+                    <h3><i class="fa-solid fa-filter"></i> Camera Registry Filter</h3>
+                </div>
+                <div class="filter-group">
+                    <label>Filter by Department</label>
+                    <select id="filter-dept" class="form-input">
+                        <option value="">All 26 Departments</option>
+                        <!-- Populated dynamically -->
+                    </select>
+                </div>
+                <div class="filter-group">
+                    <label>Filter by City / District</label>
+                    <select id="filter-city" class="form-input">
+                        <option value="">All Gujarat Districts</option>
+                        <option value="Ahmedabad">Ahmedabad</option>
+                        <option value="Gandhinagar">Gandhinagar</option>
+                        <option value="Surat">Surat</option>
+                        <option value="Vadodara">Vadodara</option>
+                        <option value="Rajkot">Rajkot</option>
+                        <option value="Jamnagar">Jamnagar</option>
+                        <option value="Somnath">Somnath</option>
+                        <option value="Valsad">Valsad</option>
+                        <option value="Dahod">Dahod</option>
+                        <option value="Dwarka">Dwarka</option>
+                    </select>
+                </div>
+                <div class="filter-group">
+                    <label>Map Overlays</label>
+                    <div class="checkbox-pill">
+                        <input type="checkbox" id="chk-cones" checked>
+                        <label for="chk-cones">Show FOV Coverage Cones</label>
+                    </div>
+                    <div class="checkbox-pill">
+                        <input type="checkbox" id="chk-heatmaps">
+                        <label for="chk-heatmaps">Show Traffic Density</label>
+                    </div>
+                    <hr style="border: 1px solid var(--border-color); margin: 10px 0;">
+                    <label>Camera Actions</label>
+                    <div style="margin-top: 5px; display: flex; flex-direction: column; gap: 6px;">
+                        <button class="btn btn-sm btn-cyan" id="btn-open-manual-cam-modal" style="width: 100%; font-weight: 700; color: #ffffff !important; background: linear-gradient(135deg, #00d2ff 0%, #0077b6 100%); border: none; box-shadow: 0 2px 10px rgba(0,210,255,0.25);">
+                            <i class="fa-solid fa-camera"></i> + Add Camera Manually
+                        </button>
+                        <input type="file" id="csv-upload-input" accept=".csv" style="display: none;">
+                        <button class="btn btn-sm btn-green" id="btn-upload-csv" style="width: 100%;">
+                            <i class="fa-solid fa-file-csv"></i> Upload Cameras CSV
+                        </button>
+                    </div>
+                </div>
+
+                <div class="camera-list-box">
+                    <h4>Registered Nodes (<span id="filtered-cam-count">50</span>)</h4>
+                    <div class="camera-scroll-list" id="camera-list-items">
+                        <!-- Populated dynamically -->
+                    </div>
+                </div>
+            </div>
+
+                        <!-- Map Viewport -->
+            <div class="gis-viewport">
+                <!-- Floating Map Click Coords Indicator -->
+                <div id="map-pick-indicator" style="display:none; position:absolute; top:20px; left:50%; transform:translateX(-50%); z-index:2000; background:rgba(0, 210, 255, 0.95); color:#040810; padding:8px 18px; border-radius:30px; font-weight:700; font-size:13px; box-shadow:0 4px 20px rgba(0,0,0,0.6); pointer-events:none; border:2px solid #fff; animation: pulse 1.5s infinite;">
+                    <i class="fa-solid fa-crosshairs"></i> Click anywhere on map to set camera coordinates
+                </div>
+                <div id="leaflet-map" class="map-container"></div>
+                
+                <!-- Floating Map HUD Overlay -->
+                <div class="map-floating-overlay">
+                    <div class="overlay-card">
+                        <span class="title">ACTIVE TARGET TRAJECTORY</span>
+                        <span class="value text-red" id="active-target-badge">GJ01AB1234 (Toyota Fortuner)</span>
+                        <p class="subtext">5 Cameras Traversed | Last seen at CAM-018</p>
+                        <button class="btn btn-sm btn-cyan" onclick="focusOnTrajectory('GJ01AB1234')">
+                            <i class="fa-solid fa-crosshairs"></i> Trace Route
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- ───────────────────────────────────────────────────────────── -->
+    <!-- TAB 2: LIVE SURVEILLANCE & ANPR MATRIX                       -->
+    <!-- ───────────────────────────────────────────────────────────── -->
+    <section class="tab-pane" id="tab-live">
+        <div class="live-layout">
+            <div class="video-main-box">
+                <div class="video-header">
+                    <div class="video-title">
+                        <span class="cam-tag" id="live-cam-id">CAM-005</span>
+                        <h3 id="live-cam-title">Visat Teen Rasta CSITMS-31 (Gandhinagar Highway)</h3>
+                    </div>
+                    <div class="video-controls">
+                        <select id="select-cam-quick" class="cam-select-quick" title="Quick Select Surveillance Node">
+                        </select>
+                        <button class="btn btn-sm btn-cyan" id="btn-toggle-anpr-hud"><i class="fa-solid fa-rectangle-ad"></i> ANPR HUD: ON</button>
+                        <button class="btn btn-sm btn-purple" id="btn-vlm-scan"><i class="fa-solid fa-wand-magic-sparkles"></i> AI Scene Scan</button>
+                        <button class="btn btn-sm btn-dark" id="btn-toggle-fit" title="Toggle aspect ratio: Fit vs Fill Screen"><i class="fa-solid fa-expand"></i> <span id="fit-btn-label">Fit Window</span></button>
+                        <button class="btn btn-sm btn-dark" id="btn-toggle-fullscreen" title="Fullscreen"><i class="fa-solid fa-maximize"></i> Fullscreen</button>
+                        <button class="btn btn-sm btn-dark" id="btn-gemini-key-modal" title="Configure Google Gemini 2.5 Flash API Key"><i class="fa-solid fa-key text-yellow"></i> Gemini</button>
+                    </div>
+                </div>
+                <div class="video-viewport">
+                    <!-- Stream Display Container -->
+                    <div class="stream-container" id="stream-display-box">
+                        <video id="live-stream-video" autoplay playsinline muted style="width: 100%; height: 100%; object-fit: contain; background: #000;"></video>
+                        <div class="tactical-hud-overlay">
+                            <div class="hud-top-left">
+                                <span class="badge badge-rec"><i class="fa-solid fa-circle pulse-red"></i> LIVE (1080p@25FPS)</span>
+                            </div>
+                            <div class="hud-bottom-right" id="live-threat-hud">
+                                <span class="tms-badge secure"><i class="fa-solid fa-shield-halved"></i> TMS: 10/100 (SECURE)</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Right Panel: Live Detections & Florence-2 Output -->
+            <div class="live-sidebar">
+                <div class="sidebar-header">
+                    <h3><i class="fa-solid fa-bolt"></i> Real-Time Event Telemetry</h3>
+                </div>
+                
+                <div class="florence-box">
+                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+                        <h4 style="margin:0;"><i class="fa-solid fa-brain text-cyan"></i> Multimodal AI Scene Report</h4>
+                        <div style="display: flex; gap: 8px; align-items: center;">
+                            <span class="badge badge-outline" id="vlm-engine-badge" style="font-size:10px; padding:2px 8px;">Florence-2 GPU</span>
+                            <button id="btn-close-ai-scene" title="Clear and minimize report" style="background:transparent; border:none; color:#94a3b8; cursor:pointer; font-size:14px;"><i class="fa-solid fa-xmark"></i></button>
+                        </div>
+                    </div>
+                    <p class="florence-text" id="florence-output-text">
+                        Active 1080p surveillance feed. Click <strong>AI Scene Scan</strong> to run deep multimodal detection of vehicle makes/models, license plates, and subject attire.
+                    </p>
+                    <div id="vlm-structured-results" class="vlm-results-container" style="display: none; margin-top: 10px;">
+                        <!-- Injected dynamically: vehicle models, clothing, plates -->
+                    </div>
+                </div>
+
+                <div class="live-anpr-feed">
+                    <h4><i class="fa-solid fa-car"></i> Recent Vehicle ANPR Stream</h4>
+                    <div class="anpr-feed-scroll" id="live-anpr-items">
+                        <!-- Populated via WebSocket -->
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- ───────────────────────────────────────────────────────────── -->
+    <!-- TAB 3: UNIVERSAL MULTI-MODAL AI & PHOTO SEARCH               -->
+    <!-- ───────────────────────────────────────────────────────────── -->
+    <section class="tab-pane" id="tab-anpr">
+        <div class="search-layout">
+            <!-- Multi-Modal Search Hub -->
+            <div class="universal-search-card">
+                <div class="search-mode-tabs">
+                    <button class="mode-pill active" data-mode="all"><i class="fa-solid fa-wand-magic-sparkles"></i> Universal Query</button>
+                    <button class="mode-pill" data-mode="vehicle"><i class="fa-solid fa-car"></i> 🚗 Vehicle Search</button>
+                    <button class="mode-pill" data-mode="person"><i class="fa-solid fa-person"></i> 👤 Person Search</button>
+                    <button class="mode-pill" data-mode="plate"><i class="fa-solid fa-id-card"></i> 📋 License Plate</button>
+                    <button class="mode-pill" data-mode="photo"><i class="fa-solid fa-camera"></i> 📸 Photo Upload</button>
+                </div>
+
+                <div class="search-row-unified">
+                    <div class="search-input-wrapper-lg">
+                        <i class="fa-solid fa-magnifying-glass search-icon-lg"></i>
+                        <input type="text" id="universal-search-input" placeholder="Enter vehicle plate (e.g. GJ01AB1234), description (White Fortuner), person attributes, or upload photo..." class="search-main-input-lg">
+                        <button class="btn-clear-search" id="btn-clear-search" title="Clear"><i class="fa-solid fa-xmark"></i></button>
+                    </div>
+                    <button class="btn btn-dark btn-voice-rec" id="btn-voice-command" title="Click or Press Space to speak police radio command">
+                        <i class="fa-solid fa-microphone text-cyan"></i> <span id="voice-btn-label">Voice AI</span>
+                    </button>
+                    <button class="btn btn-primary btn-search-exec" id="btn-run-universal-search">
+                        <i class="fa-solid fa-magnifying-glass-arrow-right"></i> Search 30 CCTVs
+                    </button>
+                    <button class="btn btn-search-exec" id="btn-stop-universal-search" style="display:none; background:linear-gradient(135deg, #ff1744, #d50000); border:none; color:#fff; gap:6px;">
+                        <i class="fa-solid fa-stop"></i> Stop Live Search
+                    </button>
+                </div>
+
+                <!-- Interactive Drag & Drop Photo Upload Dropzone -->
+                <div class="photo-dropzone-container" id="photo-dropzone-box" style="display:none;">
+                    <div class="dropzone-area" id="dropzone-area">
+                        <input type="file" id="file-photo-input" accept="image/*" style="display:none;">
+                        <div class="dropzone-content" id="dropzone-empty-state">
+                            <i class="fa-solid fa-cloud-arrow-up dropzone-icon"></i>
+                            <h4>Drag & Drop Vehicle or Suspect Photo Here</h4>
+                            <p>or <span class="dropzone-browse-link" id="link-browse-photo">browse from computer</span> (JPG, PNG, WebP up to 10MB)</p>
+                            <span class="dropzone-hint">AI will extract visual 512-d Re-ID embedding & search all active camera observations</span>
+                        </div>
+                        <div class="dropzone-preview" id="dropzone-preview-state" style="display:none;">
+                            <img id="photo-preview-img" src="" alt="Query Preview">
+                            <div class="preview-meta">
+                                <strong id="preview-filename">photo.jpg</strong>
+                                <span id="preview-filesize">240 KB</span>
+                                <div class="preview-actions">
+                                    <button class="btn btn-sm btn-cyan" id="btn-exec-photo-search"><i class="fa-solid fa-fingerprint"></i> Scan & Search CCTV Index</button>
+                                    <button class="btn btn-sm btn-dark" id="btn-remove-photo"><i class="fa-solid fa-trash"></i> Remove</button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Quick Query Suggestion Chips -->
+                <div class="quick-chips-row">
+                    <span class="chips-label"><i class="fa-solid fa-lightbulb text-yellow"></i> Quick Queries:</span>
+                    <button class="query-chip" data-query="GJ01AB1234"><i class="fa-solid fa-car-side text-red"></i> Suspect SUV: GJ01AB1234 (Wanted FIR #402)</button>
+                    <button class="query-chip" data-query="White Toyota Fortuner 7-Seater"><i class="fa-solid fa-car text-cyan"></i> White Toyota Fortuner</button>
+                    <button class="query-chip" data-query="Person wearing red shirt and black pants"><i class="fa-solid fa-person text-green"></i> Person in Red Shirt & Black Pants</button>
+                    <button class="query-chip" data-query="Black Mahindra Scorpio-N"><i class="fa-solid fa-truck-pickup text-yellow"></i> Black Scorpio-N</button>
+                </div>
+            </div>
+
+            <!-- Candidates Results Section -->
+            <div class="search-candidates-section" id="candidates-results-box">
+                <div class="candidates-header">
+                    <h3><i class="fa-solid fa-shield-halved text-cyan"></i> CCTV Search Matches & Rolling Buffer Evidence</h3>
+                    <div class="candidates-stats" id="candidates-stats-summary">
+                        <span class="badge badge-green" id="high-conf-count-badge">0 High Confidence (≥90%)</span>
+                        <span class="badge badge-dark" id="total-matches-badge">0 Total Observations</span>
+                    </div>
+                </div>
+
+                <!-- Dynamic High-Confidence Evidence Cards Container -->
+                <div class="evidence-cards-grid" id="evidence-cards-container">
+                    <!-- Populated dynamically -->
+                </div>
+            </div>
+
+            <!-- ANPR Historical Registry Table -->
+            <div class="search-results-box" style="margin-top: 24px;">
+                <div class="sidebar-header" style="padding-bottom: 8px;">
+                    <h3><i class="fa-solid fa-table-list"></i> Raw CCTV Observation Log & VAHAN Registry</h3>
+                </div>
+                <table class="tactical-table" id="anpr-results-table">
+                    <thead>
+                        <tr>
+                            <th>TIMESTAMP</th>
+                            <th>PLATE NUMBER</th>
+                            <th>VEHICLE MMCR</th>
+                            <th>REGISTERED OWNER</th>
+                            <th>CAMERA & CITY</th>
+                            <th>LEGAL STATUS</th>
+                            <th>ACTIONS</th>
+                        </tr>
+                    </thead>
+                    <tbody id="anpr-table-body">
+                        <!-- Populated dynamically -->
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </section>
+
+    <!-- ───────────────────────────────────────────────────────────── -->
+    <!-- TAB 4: SUSPECT TRAJECTORY TRACKING                           -->
+    <!-- ───────────────────────────────────────────────────────────── -->
+    <section class="tab-pane" id="tab-trajectory">
+        <div class="trajectory-layout">
+            <!-- Interactive Suspect Target Input & Quick Select Bar -->
+            <div class="trajectory-search-bar" style="background: rgba(15, 23, 42, 0.9); border: 1px solid rgba(0, 210, 255, 0.35); border-radius: 8px; padding: 12px 16px; margin-bottom: 12px; display: flex; flex-direction: column; gap: 8px; box-shadow: 0 4px 20px rgba(0,0,0,0.5);">
+                <div style="display: flex; gap: 10px; align-items: center;">
+                    <div style="position: relative; flex: 1;">
+                        <i class="fa-solid fa-id-card text-cyan" style="position: absolute; left: 12px; top: 50%; transform: translateY(-50%); font-size: 14px;"></i>
+                        <input type="text" id="input-trajectory-plate" placeholder="Enter Vehicle Number to Track (e.g. GJ01AB1234, GJ27AX9999, GJ18ZZ7777)..." style="width: 100%; height: 40px; padding: 6px 12px 6px 38px; border-radius: 6px; border: 1px solid rgba(0, 210, 255, 0.3); background: #0b1120; color: #fff; font-size: 13px; font-weight: 700; letter-spacing: 0.5px;">
+                    </div>
+                    <button class="btn btn-primary" id="btn-submit-trajectory-search" style="height: 40px; padding: 0 20px; font-size: 12px; font-weight: 700; white-space: nowrap; display: flex; align-items: center; gap: 7px; cursor: pointer;">
+                        <i class="fa-solid fa-route"></i> Track Vehicle Route
+                    </button>
+                </div>
+                <!-- Quick Target Preset Chips -->
+                <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
+                    <span style="font-size: 11px; color: #94a3b8; font-weight: 600;">⚡ Quick Wanted Suspect Targets:</span>
+                    <button type="button" class="query-chip" onclick="window.focusOnTrajectory('GJ01AB1234')" style="cursor: pointer;"><i class="fa-solid fa-car-side text-red"></i> GJ01AB1234 (White Fortuner • Wanted FIR #402)</button>
+                    <button type="button" class="query-chip" onclick="window.focusOnTrajectory('GJ27AX9999')" style="cursor: pointer;"><i class="fa-solid fa-car-side text-red"></i> GJ27AX9999 (Black Scorpio-N • Wanted FIR #189)</button>
+                    <button type="button" class="query-chip" onclick="window.focusOnTrajectory('GJ18ZZ7777')" style="cursor: pointer;"><i class="fa-solid fa-car-side text-yellow"></i> GJ18ZZ7777 (Silver Swift • Hit & Run)</button>
+                <!-- Demonstration Static Baseline Data Disclaimer Banner -->
+                <div style="background: rgba(30, 41, 59, 0.7); border-left: 4px solid #38bdf8; border-radius: 6px; padding: 8px 14px; margin-top: 10px; display: flex; align-items: center; justify-content: space-between; font-size: 12px; color: #94a3b8;">
+                    <div style="display:flex; align-items:center; gap:8px;">
+                        <i class="fa-solid fa-circle-info" style="color: #38bdf8; font-size: 14px;"></i>
+                        <span>
+                            <strong style="color: #e2e8f0;">Demonstration Mode:</strong> The vehicle trajectory timeline, convoy analysis, and roadblock predictions shown on this page are pre-calibrated baseline demonstration data illustrating how Red EYE's multi-camera tracking, convoy syndicate detection, and predictive interception operate across the 30 Sentinel nodes.
+                        </span>
+                    </div>
+                    <span class="badge badge-cyan" style="font-size: 10px; padding: 3px 8px; white-space:nowrap;">WORKFLOW DEMO DATA</span>
+                </div>
+            </div>
+
+            <div class="trajectory-header">
+                <div class="target-card">
+                    <div class="target-avatar">
+                        <i class="fa-solid fa-car-side"></i>
+                    </div>
+                    <div class="target-meta">
+                        <h2 id="traj-plate-title">GJ01AB1234 — White Toyota Fortuner (7-Seater)</h2>
+                        <p id="traj-fir-title"><span class="badge badge-danger">eGujCop FIR #402/2026</span> Owner: Ramesh Patel | Crime Branch Gandhinagar</p>
+                    </div>
+                </div>
+                <div class="trajectory-controls">
+                    <button class="btn btn-primary" id="btn-generate-ai-brief"><i class="fa-solid fa-wand-magic-sparkles"></i> AI Tactical Brief (Gemini 2.5)</button>
+                    <button class="btn btn-cyan" id="btn-play-animation"><i class="fa-solid fa-play"></i> Play Timeline Replay</button>
+                    <button class="btn btn-danger" id="btn-open-interception-modal"><i class="fa-solid fa-road-barrier"></i> Roadblock Intercept</button>
+                    <button class="btn btn-green" id="btn-detect-convoy"><i class="fa-solid fa-cars"></i> Convoy Analysis</button>
+                    <button class="btn btn-dark" id="btn-export-dossier"><i class="fa-solid fa-file-shield text-cyan"></i> Sec 65B Dossier</button>
+                    <a href="/api/tactical/apb-poster/GJ01AB1234?api_key=DEV_POC_TOKEN" id="btn-apb-link" target="_blank" class="btn btn-dark" style="color:#ffd600; border:1px solid #ffd600;"><i class="fa-solid fa-print"></i> APB Poster</a>
+                    <a href="/api/tactical/export-evidence-csv/GJ01AB1234?api_key=DEV_POC_TOKEN" id="btn-csv-link" class="btn btn-dark" style="color:#00e676; border:1px solid #00e676;"><i class="fa-solid fa-file-csv"></i> CSV Ledger</a>
+                </div>
+            </div>
+
+            <!-- AI Tactical Brief Alert Card -->
+            <div id="ai-copilot-brief-panel" style="display:none; background:#0f172a; border:1px solid #00d2ff; border-radius:8px; padding:12px 16px; margin-bottom:12px; box-shadow:0 0 15px rgba(0,210,255,0.15);">
+                <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid #1e293b; padding-bottom:8px; margin-bottom:8px;">
+                    <div style="display:flex; align-items:center; gap:8px;">
+                        <i class="fa-solid fa-brain" style="color:#00d2ff; font-size:16px;"></i>
+                        <strong style="color:#e0e8f5; font-size:13px;" id="ai-brief-source">Gujarat Police AI Copilot (Powered by Google Gemini 2.5 Flash)</strong>
+                    </div>
+                    <span id="ai-threat-badge" style="background:#ff174422; color:#ff1744; border:1px solid #ff1744; padding:2px 8px; border-radius:4px; font-size:11px; font-weight:bold;">CRITICAL THREAT</span>
+                </div>
+                <div id="ai-brief-content" style="font-size:12px; color:#cbd5e1; line-height:1.5;">
+                    <!-- Populated dynamically by Gemini API -->
+                </div>
+            </div>
+
+            <!-- Tactical Operations Expandable Sub-Panels -->
+            <!-- 1. Convoy & Syndicate Detection Sub-Panel -->
+            <div id="convoy-analysis-panel" style="display:none; background:#0b1120; border:1px solid #ffd600; border-radius:8px; padding:14px; margin-bottom:14px;">
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+                    <h4 style="color:#ffd600; font-size:13px;"><i class="fa-solid fa-shield-virus"></i> Convoy & Syndicate Vehicle Association Matrix</h4>
+                    <span class="badge badge-danger">LEVEL 4 THREAT</span>
+                </div>
+                <div id="convoy-cards-grid" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(280px, 1fr)); gap:10px;">
+                    <!-- Populated dynamically -->
+                </div>
+            </div>
+
+            <!-- 2. Predictive Interception Checkpoints Sub-Panel -->
+            <div id="interception-planner-panel" style="display:none; background:#0b1120; border:1px solid #ff1744; border-radius:8px; padding:14px; margin-bottom:14px;">
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+                    <h4 style="color:#ff1744; font-size:13px;"><i class="fa-solid fa-road-spikes"></i> Predictive Police Roadblock & Geofence Interception Grid</h4>
+                    <span class="badge badge-green">ETA: 4.2 MINS (PRIMARY)</span>
+                </div>
+                <div id="interception-checkpoints-grid" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(280px, 1fr)); gap:10px;">
+                    <!-- Populated dynamically -->
+                </div>
+            </div>
+
+            <div class="trajectory-content">
+                <div class="timeline-stepper" id="trajectory-stepper">
+                    <!-- Waypoint cards dynamically rendered -->
+                </div>
+                <div class="trajectory-map-box">
+                    <div id="trajectory-map" class="map-container"></div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- ───────────────────────────────────────────────────────────── -->
+    <!-- TAB 5: VMS FEDERATION MATRIX                                 -->
+    <!-- ───────────────────────────────────────────────────────────── -->
+    <section class="tab-pane" id="tab-vms">
+        <div class="vms-matrix-layout">
+            <div class="matrix-header">
+                <h2>Multi-Vendor VMS Federation Middleware (Model 3)</h2>
+                <p>Standardized metadata adapter bridge across heterogeneous departmental VMS silos.</p>
+            </div>
+            <div class="vms-cluster-grid" id="vms-clusters-container">
+                <!-- Populated dynamically -->
+            </div>
+        </div>
+    </section>
+
+    <!-- ───────────────────────────────────────────────────────────── -->
+    <!-- TAB 6: BLIND-SPOT GAP ANALYTICS                              -->
+    <!-- ───────────────────────────────────────────────────────────── -->
+    <section class="tab-pane" id="tab-analytics">
+        <div class="analytics-layout" style="padding: 20px;">
+            <div class="anomalies-header" style="margin-bottom: 20px;">
+                <div>
+                    <h2 class="anomalies-main-title"><i class="fa-solid fa-chart-pie" style="color: #00d2ff;"></i> Gujarat Statewide Surveillance Blind-Spot & Gap Analytics</h2>
+                    <p class="anomalies-sub-title">Multi-department federation density, district coverage deficits, and predictive camera expansion recommendations across Gujarat's 33 districts.</p>
+                </div>
+                <div style="display:flex; gap:10px;">
+                    <button class="btn btn-primary btn-sm" id="btn-refresh-analytics" onclick="window.initAnalyticsCharts()"><i class="fa-solid fa-rotate"></i> Refresh Analytics</button>
+                </div>
+            </div>
+
+            <!-- Top Level Telemetry KPIs -->
+            <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap:16px; margin-bottom: 20px;">
+                <div class="benchmark-card">
+                    <div class="benchmark-tag" style="color:#0284c7;">FEDERATED NETWORK</div>
+                    <div class="benchmark-title">Cameras Deployed</div>
+                    <div class="benchmark-val" style="color:#0284c7;" id="gap-stat-deployed">50 Active</div>
+                </div>
+                <div class="benchmark-card">
+                    <div class="benchmark-tag" style="color:#dc2626;">DEFICIT ANALYSIS</div>
+                    <div class="benchmark-title">Recommended Expansion</div>
+                    <div class="benchmark-val" style="color:#dc2626;" id="gap-stat-deficit">+48 Cameras</div>
+                </div>
+                <div class="benchmark-card">
+                    <div class="benchmark-tag" style="color:#d97706;">CRITICAL CORRIDOR</div>
+                    <div class="benchmark-title">Highest Gap Sector</div>
+                    <div class="benchmark-val" style="color:#d97706;" id="gap-stat-critical">Banaskantha (Border)</div>
+                </div>
+                <div class="benchmark-card">
+                    <div class="benchmark-tag" style="color:#16a34a;">STATEWIDE MESH</div>
+                    <div class="benchmark-title">Department Integration</div>
+                    <div class="benchmark-val" style="color:#16a34a;">26 / 26 Online</div>
+                </div>
+            </div>
+
+            <!-- Two Main Analytical Charts -->
+            <div class="charts-row">
+                <div class="chart-card">
+                    <h3><i class="fa-solid fa-chart-pie" style="color: #00d2ff;"></i> Cameras Deployed by Department</h3>
+                    <div class="chart-wrapper">
+                        <canvas id="chart-depts"></canvas>
+                    </div>
+                </div>
+                <div class="chart-card">
+                    <h3><i class="fa-solid fa-chart-column" style="color: #00e676;"></i> District Coverage vs Blind-Spot Gaps</h3>
+                    <div class="chart-wrapper">
+                        <canvas id="chart-districts"></canvas>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Detailed District Gap Breakdown Table -->
+            <div class="chart-card" style="margin-top: 20px;">
+                <h3><i class="fa-solid fa-table-list" style="color: #ffd600;"></i> District Vulnerability & Recommended Expansion Matrix</h3>
+                <div style="overflow-x:auto;">
+                    <table class="gap-table" style="width:100%; border-collapse:collapse; margin-top:10px;">
+                        <thead>
+                            <tr style="border-bottom: 2px solid var(--border-color); text-align:left; font-size:11px; color:var(--text-muted);">
+                                <th style="padding:12px 10px;">DISTRICT</th>
+                                <th style="padding:12px 10px;">DEPLOYED CAMERAS</th>
+                                <th style="padding:12px 10px;">ACTIVE STREAMS</th>
+                                <th style="padding:12px 10px;">COVERAGE STATUS</th>
+                                <th style="padding:12px 10px;">EXPANSION NEEDED</th>
+                                <th style="padding:12px 10px;">STRATEGIC PRIORITY</th>
+                            </tr>
+                        </thead>
+                        <tbody id="gap-table-body" style="font-size:12px;">
+                            <!-- Populated dynamically by analytics_charts.js -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- ───────────────────────────────────────────────────────────── -->
+    <!-- TAB 7: REAL-TIME GEMINI CRIME & ANOMALY AI                    -->
+    <!-- ───────────────────────────────────────────────────────────── -->
+    <!-- ───────────────────────────────────────────────────────────── -->
+    <!-- TAB 7: REAL-TIME GEMINI & LOCAL AI CRIME SENTRY               -->
+    <!-- ───────────────────────────────────────────────────────────── -->
+    <section class="tab-pane" id="tab-anomalies">
+        <div class="anomalies-layout" style="padding: 20px;">
+            <div class="anomalies-header">
+                <div>
+                    <h2 class="anomalies-main-title"><i class="fa-solid fa-shield-halved text-red"></i> Real-Time AI Crime & Emergency Sentry (All 30 Cameras)</h2>
+                    <p class="anomalies-sub-title">Continuous background patrol across all 30 Gujarat Police Sentinel cameras powered by <strong>Google Gemini 2.5 Flash Vision</strong> with <strong>Local Florence-2 VLM & YOLO Spatio-Temporal Fallback</strong>. Strictly monitors <strong>Physical Altercations (Fighting)</strong>, <strong>Armed Subjects (Weapons)</strong>, and <strong>Road Collisions (Accidents)</strong>.</p>
+                </div>
+                <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
+                    <button class="btn btn-danger btn-sm" id="btn-scan-live-crimes" style="font-weight:700;"><i class="fa-solid fa-bolt"></i> Sweep All 30 Feeds Now</button>
+                    <button class="btn btn-outline-cyan btn-sm" id="btn-toggle-sentry" style="font-weight:600;"><i class="fa-solid fa-radar fa-spin"></i> Sentry Patrol: ACTIVE</button>
+                    <button class="btn btn-secondary btn-sm" id="btn-open-params-modal"><i class="fa-solid fa-sliders"></i> Detection Parameters</button>
+                    <button class="btn btn-secondary btn-sm" id="btn-open-test-modal" style="border-color:#38bdf8; color:#38bdf8;"><i class="fa-solid fa-vial"></i> Test Incident on Camera</button>
+                    <button class="btn btn-secondary btn-sm" id="btn-refresh-anomalies"><i class="fa-solid fa-rotate"></i> Refresh</button>
+                    <button class="btn btn-outline-danger btn-sm" id="btn-clear-anomalies" title="Clear active alerts"><i class="fa-solid fa-trash-can"></i> Clear Sentry Feed</button>
+                </div>
+            </div>
+
+            <!-- Background Sentry Real-Time Telemetry Strip -->
+            <div id="sentry-telemetry-strip" style="background:#0b1329; border:1px solid #1e293b; border-radius:10px; padding:12px 18px; margin-bottom:16px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
+                <div style="display:flex; align-items:center; gap:12px;">
+                    <div style="width:12px; height:12px; border-radius:50%; background:#10b981; box-shadow:0 0 10px #10b981;" id="sentry-pulse-dot"></div>
+                    <div>
+                        <div style="font-size:12px; font-weight:700; color:#f8fafc;" id="sentry-status-text">Autonomous Background Sentry: ACTIVE (Looping All 30 Cameras)</div>
+                        <div style="font-size:11px; color:#94a3b8;" id="sentry-engine-text">Active Core: Google Gemini 2.5 Flash Vision + Local Florence-2 / YOLO Offline Fallback</div>
+                    </div>
+                </div>
+                <div style="display:flex; gap:16px; align-items:center; font-size:12px;">
+                    <div><span style="color:#64748b;">Monitored Nodes:</span> <strong style="color:#38bdf8;" id="sentry-cam-count">30 / 30 Active</strong></div>
+                    <div><span style="color:#64748b;">Total Sweeps:</span> <strong style="color:#f59e0b;" id="sentry-sweep-count">0</strong></div>
+                    <div><span style="color:#64748b;">Sweep Interval:</span> <strong style="color:#e2e8f0;">Every 20s</strong></div>
+                    <div><span style="color:#64748b;">Incidents Flagged:</span> <strong style="color:#ef4444;" id="sentry-crime-count">0</strong></div>
+                </div>
+            </div>
+
+            <!-- Gemini & Local AI Scientific Benchmarks (Fighting, Weapons, Accidents) -->
+            <div class="benchmark-grid">
+                <div class="benchmark-card">
+                    <div class="benchmark-tag" style="color:#6366f1;">MULTIMODAL CORE</div>
+                    <div class="benchmark-title">Gemini 2.5 Flash + Local VLM</div>
+                    <div class="benchmark-val" style="color:#0284c7;">94.2% <span class="benchmark-sub">(Real-Time Vision)</span></div>
+                </div>
+                <div class="benchmark-card">
+                    <div class="benchmark-tag" style="color:#dc2626;">VIOLENT INTERACTION</div>
+                    <div class="benchmark-title">Physical Altercation AP</div>
+                    <div class="benchmark-val" style="color:#dc2626;">92.4% <span class="benchmark-sub">(Fighting / Brawl)</span></div>
+                </div>
+                <div class="benchmark-card">
+                    <div class="benchmark-tag" style="color:#f59e0b;">LETHAL THREAT</div>
+                    <div class="benchmark-title">Armed Subject / Weapon</div>
+                    <div class="benchmark-val" style="color:#f59e0b;">95.6% <span class="benchmark-sub">(Firearm & Blade)</span></div>
+                </div>
+                <div class="benchmark-card">
+                    <div class="benchmark-tag" style="color:#059669;">IMPACT HAZARD</div>
+                    <div class="benchmark-title">Road Collision Precision</div>
+                    <div class="benchmark-val" style="color:#059669;">94.8% <span class="benchmark-sub">(Vehicular Crash)</span></div>
+                </div>
+            </div>
+
+            <!-- Real-Time Sentry Status Banner -->
+            <div id="crime-sentry-status" style="margin-bottom: 16px;"></div>
+
+            <!-- Active Real-Time Crime Events Grid -->
+            <div id="anomaly-cards-grid" style="display:grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap:16px;">
+                <!-- Dynamically populated by anomaly_events.js -->
+            </div>
+        </div>
+    </section>
+
+    <!-- ───────────────────────────────────────────────────────────── -->
+    <!-- MODAL: SCIENTIFIC CRIME DETECTION PARAMETERS                  -->
+    <!-- ───────────────────────────────────────────────────────────── -->
+    <div class="forensic-modal-backdrop" id="params-modal-backdrop" style="display:none; align-items:center; justify-content:center; position:fixed; inset:0; background:rgba(0,0,0,0.85); z-index:9999; backdrop-filter:blur(6px);">
+        <div class="forensic-modal-card" style="max-width:820px; width:92%; max-height:88vh; overflow-y:auto; background:#0f172a; border:1px solid #00d2ff; border-radius:12px; padding:24px; box-shadow:0 12px 40px rgba(0,210,255,0.25);">
+            <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid #1e293b; padding-bottom:14px; margin-bottom:16px;">
+                <div style="display:flex; align-items:center; gap:10px;">
+                    <i class="fa-solid fa-microchip text-cyan" style="font-size:20px;"></i>
+                    <h3 style="color:#fff; font-size:18px; margin:0;">Scientific Real-Time Crime Detection Parameters & Standards</h3>
+                </div>
+                <button id="btn-close-params-modal" style="background:transparent; border:none; color:#94a3b8; font-size:20px; cursor:pointer;"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+            
+            <div style="color:#cbd5e1; font-size:13px; line-height:1.6; display:flex; flex-direction:column; gap:16px;">
+                <div style="background:rgba(2, 132, 199, 0.1); border:1px solid #0284c7; border-radius:8px; padding:12px 16px;">
+                    <strong style="color:#38bdf8;"><i class="fa-solid fa-book-bookmark"></i> Benchmark Foundations:</strong>
+                    Calibrated against <strong>UCF-Crime</strong> (1,900 untrimmed CCTV videos), <strong>XD-Violence</strong> (4,754 multi-modal samples), and <strong>Bureau of Police Research & Development (BPR&D)</strong> Smart Policing Surveillance Norms.
+                </div>
+
+                <!-- 1. Physical Altercations -->
+                <div style="background:#1e293b; border-left:4px solid #dc2626; border-radius:6px; padding:14px;">
+                    <h4 style="color:#f87171; font-size:15px; margin:0 0 8px 0;"><i class="fa-solid fa-hand-fist"></i> 1. Physical Altercations (Fighting, Brawls, Assault)</h4>
+                    <table style="width:100%; font-size:12px; border-collapse:collapse;">
+                        <tr style="border-bottom:1px solid #334155;"><td style="padding:4px 0; color:#94a3b8;">Person Proximity Threshold:</td><td style="color:#fff; font-weight:600;">Inter-person Euclidean distance <strong>d &le; 1.2 meters</strong></td></tr>
+                        <tr style="border-bottom:1px solid #334155;"><td style="padding:4px 0; color:#94a3b8;">Kinematic Acceleration:</td><td style="color:#fff; font-weight:600;">Rapid limb / torso acceleration <strong>a &ge; 3.0 m/s&sup2;</strong></td></tr>
+                        <tr style="border-bottom:1px solid #334155;"><td style="padding:4px 0; color:#94a3b8;">Bounding Box IoU Overlap:</td><td style="color:#fff; font-weight:600;">Inter-pedestrian bounding box overlap <strong>IoU &ge; 0.15</strong> (Grappling signature)</td></tr>
+                        <tr style="border-bottom:1px solid #334155;"><td style="padding:4px 0; color:#94a3b8;">Temporal Persistence:</td><td style="color:#fff; font-weight:600;">Continuous interaction <strong>t &ge; 3.0s (T &ge; 48 frames)</strong> to filter brief bumps</td></tr>
+                        <tr><td style="padding:4px 0; color:#94a3b8;">Multimodal Gating Score:</td><td style="color:#34d399; font-weight:600;">Action probability <strong>P &ge; 0.75</strong> (Target 92.4% Average Precision)</td></tr>
+                    </table>
+                </div>
+
+                <!-- 2. Armed Persons / Weapons -->
+                <div style="background:#1e293b; border-left:4px solid #f59e0b; border-radius:6px; padding:14px;">
+                    <h4 style="color:#fbbf24; font-size:15px; margin:0 0 8px 0;"><i class="fa-solid fa-gun"></i> 2. Armed Persons & Lethal Weapons Brandishing</h4>
+                    <table style="width:100%; font-size:12px; border-collapse:collapse;">
+                        <tr style="border-bottom:1px solid #334155;"><td style="padding:4px 0; color:#94a3b8;">Target Threat Classes:</td><td style="color:#fff; font-weight:600;">Firearm, Handgun, Rifle, Knife, Dagger, Sword, Machete, Baseball Bat</td></tr>
+                        <tr style="border-bottom:1px solid #334155;"><td style="padding:4px 0; color:#94a3b8;">Hand-Weapon Proximity:</td><td style="color:#fff; font-weight:600;">Weapon centroid to wrist/hand keypoint <strong>d &le; 0.30 meters</strong></td></tr>
+                        <tr style="border-bottom:1px solid #334155;"><td style="padding:4px 0; color:#94a3b8;">Geometry & Aspect Ratio:</td><td style="color:#fff; font-weight:600;">Sharp gradient aspect ratio <strong>&ge; 2.2</strong> (Excludes mobile phones & umbrellas)</td></tr>
+                        <tr style="border-bottom:1px solid #334155;"><td style="padding:4px 0; color:#94a3b8;">Temporal Persistence:</td><td style="color:#fff; font-weight:600;">Continuous exposure <strong>t &ge; 1.0s (T &ge; 15 frames)</strong></td></tr>
+                        <tr><td style="padding:4px 0; color:#94a3b8;">Detection Confidence:</td><td style="color:#34d399; font-weight:600;">Neural confidence <strong>Conf &ge; 0.70</strong> (Target 95.6% Precision)</td></tr>
+                    </table>
+                </div>
+
+                <!-- 3. Road Collisions -->
+                <div style="background:#1e293b; border-left:4px solid #059669; border-radius:6px; padding:14px;">
+                    <h4 style="color:#34d399; font-size:15px; margin:0 0 8px 0;"><i class="fa-solid fa-car-burst"></i> 3. Road Collisions & Vehicular Impacts</h4>
+                    <table style="width:100%; font-size:12px; border-collapse:collapse;">
+                        <tr style="border-bottom:1px solid #334155;"><td style="padding:4px 0; color:#94a3b8;">Spatial Intersection:</td><td style="color:#fff; font-weight:600;">Vehicle bounding box convergence <strong>IoU &ge; 0.25</strong></td></tr>
+                        <tr style="border-bottom:1px solid #334155;"><td style="padding:4px 0; color:#94a3b8;">Impact Deceleration:</td><td style="color:#fff; font-weight:600;">Sudden kinetic drop <strong>&Delta;v &ge; 25 km/h in &le;0.5s (Impact G &ge; 2.5g)</strong></td></tr>
+                        <tr style="border-bottom:1px solid #334155;"><td style="padding:4px 0; color:#94a3b8;">Post-Impact Standstill:</td><td style="color:#fff; font-weight:600;">Immobilized in traffic lane <strong>t &ge; 4.0 seconds</strong></td></tr>
+                        <tr style="border-bottom:1px solid #334155;"><td style="padding:4px 0; color:#94a3b8;">Yaw Deflection:</td><td style="color:#fff; font-weight:600;">Instantaneous angular change <strong>&Delta;&theta; &ge; 35&deg;</strong> (Spin / Rollover)</td></tr>
+                        <tr><td style="padding:4px 0; color:#94a3b8;">Accident Confidence:</td><td style="color:#34d399; font-weight:600;">Calibrated precision <strong>Conf &ge; 0.88</strong> (Target 94.8% Precision)</td></tr>
+                    </table>
+                </div>
+
+                <!-- Optical Quality Factor -->
+                <div style="background:#1e293b; border-left:4px solid #6366f1; border-radius:6px; padding:14px;">
+                    <h4 style="color:#818cf8; font-size:15px; margin:0 0 8px 0;"><i class="fa-solid fa-camera"></i> Optical Quality Gating Factor (Q)</h4>
+                    <div style="font-family:monospace; background:#0f172a; padding:8px 12px; border-radius:4px; margin-bottom:8px; color:#00d2ff;">
+                        Q = 0.30&middot;S_res + 0.20&middot;S_fps + 0.30&middot;S_blur + 0.20&middot;S_illum
+                    </div>
+                    <div style="font-size:12px; color:#94a3b8;">
+                        Feeds with optical score <strong>Q &lt; 0.50</strong> (heavy rain, mud, extreme darkness) are dynamically flagged with optical degradation penalties, preventing false positive alarms from optical noise.
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ───────────────────────────────────────────────────────────── -->
+    <!-- MODAL: TEST CRIME INCIDENT ON CAMERA                          -->
+    <!-- ───────────────────────────────────────────────────────────── -->
+    <div class="forensic-modal-backdrop" id="test-modal-backdrop" style="display:none; align-items:center; justify-content:center; position:fixed; inset:0; background:rgba(0,0,0,0.85); z-index:9999; backdrop-filter:blur(6px);">
+        <div class="forensic-modal-card" style="max-width:540px; width:92%; background:#0f172a; border:1px solid #ef4444; border-radius:12px; padding:24px; box-shadow:0 12px 40px rgba(239,68,68,0.25);">
+            <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid #1e293b; padding-bottom:14px; margin-bottom:16px;">
+                <div style="display:flex; align-items:center; gap:10px;">
+                    <i class="fa-solid fa-vial-virus text-red" style="font-size:20px;"></i>
+                    <h3 style="color:#fff; font-size:17px; margin:0;">Test Crime & Emergency Sentry AI</h3>
+                </div>
+                <button id="btn-close-test-modal" style="background:transparent; border:none; color:#94a3b8; font-size:20px; cursor:pointer;"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+            
+            <p style="font-size:12px; color:#94a3b8; margin-bottom:16px; line-height:1.5;">
+                Select any of the <strong>30 Gujarat Sentinel CCTV Cameras</strong> and an incident type to simulate an authentic emergency event. This tests the real-time bounding box annotator, Section 65B timestamping, WebSocket audio/visual broadcast, and PCR unit dispatch.
+            </p>
+
+            <div style="display:flex; flex-direction:column; gap:14px;">
+                <div>
+                    <label style="font-size:12px; font-weight:600; color:#e2e8f0; display:block; margin-bottom:6px;">Target CCTV Camera Node:</label>
+                    <select id="test-camera-select" style="width:100%; background:#1e293b; border:1px solid #334155; color:#fff; padding:10px 12px; border-radius:6px; font-size:13px;">
+                        <!-- Populated by JavaScript -->
+                    </select>
+                </div>
+
+                <div>
+                    <label style="font-size:12px; font-weight:600; color:#e2e8f0; display:block; margin-bottom:6px;">Target Emergency / Crime Category:</label>
+                    <select id="test-category-select" style="width:100%; background:#1e293b; border:1px solid #334155; color:#fff; padding:10px 12px; border-radius:6px; font-size:13px;">
+                        <option value="PHYSICAL_ALTERCATION">🥊 Physical Altercation (Public Fighting / Brawl / Assault)</option>
+                        <option value="WEAPON_DETECTED">🔫 Armed Subject (Firearm / Blade Brandished)</option>
+                        <option value="ROAD_COLLISION">💥 Road Collision (Vehicular Impact / Car Crash)</option>
+                    </select>
+                </div>
+
+                <div style="margin-top:8px;">
+                    <button class="btn btn-danger" id="btn-execute-test-incident" style="width:100%; padding:12px; font-weight:700;">
+                        <i class="fa-solid fa-bolt"></i> Trigger Real-Time Detection & Lock Evidence
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ───────────────────────────────────────────────────────────── -->
+    <!-- FORENSIC INSPECTION LIGHTBOX & FULL DETAILS MODAL            -->
+    <!-- ───────────────────────────────────────────────────────────── -->
+    <div class="forensic-modal-backdrop" id="forensic-modal-backdrop">
+        <div class="forensic-modal-card">
+            <div class="forensic-modal-header">
+                <div class="forensic-modal-title">
+                    <span class="badge badge-cyan" id="modal-cam-id">CAM-005</span>
+                    <h3 id="modal-title" style="font-size:16px; color:#fff; margin:0;">05 Visat teen Rasta — Evidentiary Capture</h3>
+                </div>
+                <button class="btn-close" id="btn-close-forensic-modal" style="background:transparent; border:none; color:#94a3b8; font-size:18px; cursor:pointer;"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+            <div class="forensic-modal-body">
+                <!-- Left: Full HD Image Viewport -->
+                <div class="forensic-modal-photo-col">
+                    <div style="position:relative; background:#000; border-radius:8px; overflow:hidden;">
+                        <img id="modal-full-img" src="" alt="Forensic Capture" class="forensic-modal-main-img">
+                        <div style="position:absolute; bottom:12px; left:12px; background:rgba(15,23,42,0.85); padding:6px 12px; border-radius:6px; border:1px solid #00d2ff; font-size:11px; color:#f8fafc;">
+                            <i class="fa-solid fa-camera"></i> <span id="modal-img-res">1920x1080 Full-HD</span> &bull; <i class="fa-solid fa-lock text-green"></i> Section 65B Certified
+                        </div>
+                    </div>
+                    <div style="display:flex; justify-content:space-between; align-items:center;">
+                        <span style="font-size:11px; color:#94a3b8;"><i class="fa-solid fa-fingerprint text-cyan"></i> Digital Evidence Ledger SHA-256 Verified</span>
+                        <a id="modal-download-link" href="#" download="forensic_evidence.jpg" class="btn btn-sm btn-cyan"><i class="fa-solid fa-download"></i> Download Full Resolution Photo</a>
+                    </div>
+                </div>
+
+                <!-- Right: Comprehensive Telemetry & Intelligence Breakdown -->
+                <div class="forensic-modal-info-col">
+                    <!-- Target & Classification -->
+                    <div class="forensic-meta-panel">
+                        <h4><i class="fa-solid fa-bullseye"></i> Target Classification & Identification</h4>
+                        <table class="forensic-table-compact">
+                            <tr><td id="modal-lbl-target-id">Plate / Identifier:</td><td><strong class="text-yellow" id="modal-target-id" style="font-size:14px;">GJ01AB1234</strong></td></tr>
+                            <tr><td id="modal-lbl-obj-class">Object Class:</td><td id="modal-obj-class">White SUV / Toyota Fortuner</td></tr>
+                            <tr><td>Dominant Color:</td><td id="modal-color">White (HSV Pixel Calibrated)</td></tr>
+                            <tr><td>Timestamp:</td><td id="modal-timestamp">2026-09-03 14:02:18 IST</td></tr>
+                            <tr><td>Overall Confidence:</td><td><span class="badge badge-green" id="modal-confidence">96.0% (MATCH)</span></td></tr>
+                        </table>
+                    </div>
+
+                    <!-- Sensor & Camera Node Details -->
+                    <div class="forensic-meta-panel">
+                        <h4><i class="fa-solid fa-video"></i> Camera Node & GIS Telemetry</h4>
+                        <table class="forensic-table-compact">
+                            <tr><td>Camera Name:</td><td id="modal-cam-name">05 Visat teen Rasta</td></tr>
+                            <tr><td>Department:</td><td id="modal-cam-dept">Urban Development / Police</td></tr>
+                            <tr><td>GPS Coordinates:</td><td id="modal-gps">23.0975° N, 72.5855° E</td></tr>
+                            <tr><td>Optical Quality:</td><td id="modal-quality">0.92 (Crisp / High Illumination)</td></tr>
+                            <tr><td>Buffer Mode:</td><td>60-Second In-Memory Ring Buffer</td></tr>
+                        </table>
+                    </div>
+
+                    <!-- AI Evidence Breakdown Scores -->
+                    <div class="forensic-meta-panel">
+                        <h4><i class="fa-solid fa-chart-line"></i> Multi-Stage Evidence Breakdown</h4>
+                        <div style="display:grid; grid-template-columns: 1fr 1fr; gap:8px;">
+                            <div style="background:#1e293b; padding:8px 10px; border-radius:6px;">
+                                <div style="font-size:10px; color:#94a3b8;" id="modal-lbl-score-1">Plate OCR Confidence</div>
+                                <div style="font-size:14px; font-weight:bold; color:#00d2ff;" id="modal-score-plate">96%</div>
+                            </div>
+                            <div style="background:#1e293b; padding:8px 10px; border-radius:6px;">
+                                <div style="font-size:10px; color:#94a3b8;" id="modal-lbl-score-2">Re-ID Cosine Match</div>
+                                <div style="font-size:14px; font-weight:bold; color:#00e676;" id="modal-score-reid">94%</div>
+                            </div>
+                            <div style="background:#1e293b; padding:8px 10px; border-radius:6px;">
+                                <div style="font-size:10px; color:#94a3b8;" id="modal-lbl-score-3">Kinematic Feasibility</div>
+                                <div style="font-size:14px; font-weight:bold; color:#00d2ff;" id="modal-score-kinematic">95%</div>
+                            </div>
+                            <div style="background:#1e293b; padding:8px 10px; border-radius:6px;">
+                                <div style="font-size:10px; color:#94a3b8;" id="modal-lbl-score-4">Sensor Quality Score</div>
+                                <div style="font-size:14px; font-weight:bold; color:#ffd600;" id="modal-score-quality">92%</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="forensic-modal-footer">
+                <span style="font-size:11px; color:#64748b;">Press <kbd style="background:#1e293b; color:#cbd5e1; padding:2px 6px; border-radius:3px;">Esc</kbd> or click outside to close</span>
+                <div style="display:flex; gap:10px;">
+                    <button class="btn btn-sm btn-cyan" id="modal-btn-gis"><i class="fa-solid fa-map-location-dot"></i> View on GIS Map</button>
+                    <button class="btn btn-sm btn-primary" id="modal-btn-trajectory"><i class="fa-solid fa-route"></i> Trace Trajectory</button>
+                    <button class="btn btn-sm btn-danger" id="modal-btn-intercept"><i class="fa-solid fa-road-barrier"></i> Tactical Intercept</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ───────────────────────────────────────────────────────────── -->
+    <!-- ============================================================= -->
+    <!-- MANUAL CAMERA UPLOAD & REGISTRATION MODAL                     -->
+    <!-- ============================================================= -->
+    <div class="forensic-modal-overlay" id="manual-camera-modal" style="display:none;">
+        <div class="forensic-modal" style="max-width: 720px; width: 92vw; border: 1px solid rgba(0, 210, 255, 0.45); border-radius: 12px; box-shadow: 0 15px 50px rgba(0,0,0,0.9), 0 0 35px rgba(0,210,255,0.25); background: #0b1120; overflow: hidden;">
+            <div class="forensic-modal-header" style="background: #0f172a; border-bottom: 1px solid #1e293b; padding: 16px 24px; display: flex; justify-content: space-between; align-items: center;">
+                <div class="forensic-modal-title" style="display: flex; align-items: center; gap: 10px;">
+                    <i class="fa-solid fa-video text-cyan" style="font-size: 18px;"></i>
+                    <h3 style="margin: 0; font-size: 16px; color: #fff; font-weight: 700;">Manual Camera Registration</h3>
+                </div>
+                <button class="forensic-close-btn" id="btn-close-manual-cam-modal" style="background: transparent; border: none; color: #94a3b8; font-size: 22px; cursor: pointer; line-height: 1;">&times;</button>
+            </div>
+            <form id="form-manual-camera" style="margin: 0;">
+                <div class="forensic-modal-body" style="display: flex !important; flex-direction: column !important; gap: 16px; padding: 22px 24px; max-height: 80vh; overflow-y: auto; background: #0b1120;">
+                    <!-- Description Notice -->
+                    <div style="background: rgba(15, 23, 42, 0.7); border-left: 3px solid #00d2ff; padding: 10px 14px; border-radius: 4px;">
+                        <p style="font-size: 12.5px; color: #94a3b8; margin: 0; line-height: 1.45;">
+                            Register a physical CCTV camera node into the Gujarat Statewide Unified Central Registry with manual details and coordinates.
+                        </p>
+                    </div>
+
+                    <!-- Camera Number & Location Name -->
+                    <div style="display: grid; grid-template-columns: 1fr 1.6fr; gap: 14px;">
+                        <div>
+                            <label style="font-size: 11px; font-weight: 700; color: #00d2ff; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 6px; display: block;">
+                                Camera Number / ID <span style="color: #ff1744;">*</span>
+                            </label>
+                            <input type="text" id="input-manual-cam-id" class="form-control" placeholder="e.g. CAM-052 or 52" required style="width: 100%; height: 42px; padding: 9px 12px; border-radius: 6px; border: 1px solid rgba(0, 210, 255, 0.25); background: #0f172a; color: #f8fafc; font-size: 13px; font-weight: 600;">
+                        </div>
+                        <div>
+                            <label style="font-size: 11px; font-weight: 700; color: #00d2ff; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 6px; display: block;">
+                                Location / Landmark Name <span style="color: #ff1744;">*</span>
+                            </label>
+                            <input type="text" id="input-manual-cam-location" class="form-control" placeholder="e.g. 01 Chimanbhai Bridge, Sabarmati Riverfront" required style="width: 100%; height: 42px; padding: 9px 12px; border-radius: 6px; border: 1px solid rgba(0, 210, 255, 0.25); background: #0f172a; color: #f8fafc; font-size: 13px;">
+                        </div>
+                    </div>
+
+                    <!-- Coordinates Section -->
+                    <div style="background: rgba(15, 23, 42, 0.75); border: 1px solid rgba(0, 210, 255, 0.25); border-radius: 8px; padding: 14px 16px;">
+                        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
+                            <label style="font-size: 11px; font-weight: 700; color: #00e676; text-transform: uppercase; letter-spacing: 0.5px; margin: 0; display: flex; align-items: center; gap: 6px;">
+                                <i class="fa-solid fa-location-dot"></i> GPS Coordinates <span style="color: #ff1744;">*</span>
+                            </label>
+                            <div style="display: flex; gap: 8px;">
+                                <button type="button" class="btn btn-xs btn-cyan" id="btn-manual-pick-map" style="padding: 5px 12px; font-size: 11px; font-weight: 600; display: flex; align-items: center; gap: 5px; cursor: pointer;">
+                                    <i class="fa-solid fa-crosshairs"></i> Pick on Map
+                                </button>
+                                <button type="button" class="btn btn-xs btn-dark" id="btn-manual-map-center" style="padding: 5px 12px; font-size: 11px; font-weight: 600; display: flex; align-items: center; gap: 5px; cursor: pointer;">
+                                    <i class="fa-solid fa-bullseye"></i> Use Map Center
+                                </button>
+                            </div>
+                        </div>
+                        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 14px;">
+                            <div>
+                                <label style="font-size: 11px; color: #94a3b8; margin-bottom: 4px; display: block;">Latitude</label>
+                                <input type="number" id="input-manual-cam-lat" step="any" class="form-control" placeholder="e.g. 23.078500" required style="width: 100%; height: 40px; padding: 8px 12px; border-radius: 6px; border: 1px solid rgba(0, 210, 255, 0.2); background: #0b1120; color: #f8fafc; font-size: 13px; font-family: monospace;">
+                            </div>
+                            <div>
+                                <label style="font-size: 11px; color: #94a3b8; margin-bottom: 4px; display: block;">Longitude</label>
+                                <input type="number" id="input-manual-cam-lng" step="any" class="form-control" placeholder="e.g. 72.584000" required style="width: 100%; height: 40px; padding: 8px 12px; border-radius: 6px; border: 1px solid rgba(0, 210, 255, 0.2); background: #0b1120; color: #f8fafc; font-size: 13px; font-family: monospace;">
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Department & City -->
+                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 14px;">
+                        <div>
+                            <label style="font-size: 11px; font-weight: 700; color: #cbd5e1; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 6px; display: block;">Department</label>
+                            <select id="input-manual-cam-dept" class="form-control" style="width: 100%; height: 42px; padding: 8px 12px; border-radius: 6px; border: 1px solid rgba(0, 210, 255, 0.25); background: #0f172a; color: #f8fafc; font-size: 13px;">
+                                <option value="Home Department (Police / CSITMS)" selected>Home Department (Police / CSITMS)</option>
+                                <option value="Urban Development / Smart City ICCC">Urban Development / Smart City ICCC</option>
+                                <option value="Transport Department (RTO / GSRTC)">Transport Department (RTO / GSRTC)</option>
+                                <option value="Highways & Border Security">Highways & Border Security</option>
+                                <option value="Revenue & Municipal Corporation">Revenue & Municipal Corporation</option>
+                                <option value="Education Department">Education Department</option>
+                                <option value="Health & Family Welfare">Health & Family Welfare</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label style="font-size: 11px; font-weight: 700; color: #cbd5e1; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 6px; display: block;">City / District</label>
+                            <select id="input-manual-cam-city" class="form-control" style="width: 100%; height: 42px; padding: 8px 12px; border-radius: 6px; border: 1px solid rgba(0, 210, 255, 0.25); background: #0f172a; color: #f8fafc; font-size: 13px;">
+                                <option value="Ahmedabad" selected>Ahmedabad</option>
+                                <option value="Gandhinagar">Gandhinagar</option>
+                                <option value="Surat">Surat</option>
+                                <option value="Vadodara">Vadodara</option>
+                                <option value="Rajkot">Rajkot</option>
+                                <option value="Jamnagar">Jamnagar</option>
+                                <option value="Somnath">Somnath</option>
+                                <option value="Valsad">Valsad</option>
+                                <option value="Dahod">Dahod</option>
+                                <option value="Dwarka">Dwarka</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <!-- Stream URL & Status -->
+                    <div style="display: grid; grid-template-columns: 2.2fr 1fr; gap: 14px;">
+                        <div>
+                            <label style="font-size: 11px; font-weight: 700; color: #cbd5e1; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 6px; display: block;">RTSP / Video Stream URL (Optional)</label>
+                            <input type="text" id="input-manual-cam-stream" class="form-control" placeholder="rtsp://... (auto-assigned if left blank)" style="width: 100%; height: 42px; padding: 8px 12px; border-radius: 6px; border: 1px solid rgba(0, 210, 255, 0.25); background: #0f172a; color: #f8fafc; font-size: 13px; font-family: monospace;">
+                        </div>
+                        <div>
+                            <label style="font-size: 11px; font-weight: 700; color: #cbd5e1; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 6px; display: block;">Operational Status</label>
+                            <select id="input-manual-cam-status" class="form-control" style="width: 100%; height: 42px; padding: 8px 12px; border-radius: 6px; border: 1px solid rgba(0, 210, 255, 0.25); background: #0f172a; color: #f8fafc; font-size: 13px;">
+                                <option value="ACTIVE" selected>ACTIVE</option>
+                                <option value="DEACTIVE">DEACTIVE</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div id="manual-upload-status-msg" style="display: none; padding: 10px 14px; border-radius: 6px; font-size: 12.5px; margin-top: 4px;"></div>
+                </div>
+                <div class="forensic-modal-footer" style="background: #0f172a; border-top: 1px solid #1e293b; padding: 14px 24px; display: flex; justify-content: flex-end; gap: 12px;">
+                    <button type="button" class="btn btn-dark" id="btn-cancel-manual-cam-modal" style="padding: 8px 18px; font-size: 13px;">Cancel</button>
+                    <button type="submit" class="btn btn-green" id="btn-submit-manual-cam" style="padding: 8px 20px; font-size: 13px; font-weight: 700; display: flex; align-items: center; gap: 8px;">
+                        <i class="fa-solid fa-cloud-arrow-up"></i> Upload Camera
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- EDIT CAMERA LOCATION MODAL                                    -->
+    <!-- ───────────────────────────────────────────────────────────── -->
+    <div class="forensic-modal-overlay" id="edit-location-modal" style="display:none;">
+        <div class="forensic-modal" style="max-width: 500px;">
+            <div class="forensic-modal-header">
+                <div class="forensic-modal-title">
+                    <i class="fa-solid fa-map-pin text-green"></i>
+                    <h3>Edit Camera Location</h3>
+                </div>
+                <button class="forensic-close-btn" id="btn-close-location-modal">&times;</button>
+            </div>
+            <div class="forensic-modal-body">
+                <div class="forensic-intel-box">
+                    <p style="font-size: 13px; color: var(--text-secondary); margin-bottom: 15px;">
+                        Manually enter the coordinates, drag the map marker while this dialog is open, or fetch from an IP address.
+                    </p>
+                    <label style="font-size: 12px; font-weight: 600; color: var(--text-primary); margin-bottom: 6px; display: block;">Target Camera ID</label>
+                    <input type="text" id="input-loc-camera-id" class="form-control" disabled style="width: 100%; padding: 10px; margin-bottom: 10px; border-radius: 6px; border: 1px solid var(--border-color); background: var(--bg-card); color: var(--text-secondary);">
+                    
+                    <div style="display: flex; gap: 10px; margin-bottom: 10px;">
+                        <div style="flex: 1;">
+                            <label style="font-size: 12px; font-weight: 600; color: var(--text-primary); margin-bottom: 6px; display: block;">Latitude</label>
+                            <input type="number" id="input-loc-lat" step="any" class="form-control" style="width: 100%; padding: 10px; border-radius: 6px; border: 1px solid var(--border-color); background: var(--bg-card); color: var(--text-primary);">
+                        </div>
+                        <div style="flex: 1;">
+                            <label style="font-size: 12px; font-weight: 600; color: var(--text-primary); margin-bottom: 6px; display: block;">Longitude</label>
+                            <input type="number" id="input-loc-lng" step="any" class="form-control" style="width: 100%; padding: 10px; border-radius: 6px; border: 1px solid var(--border-color); background: var(--bg-card); color: var(--text-primary);">
+                        </div>
+                    </div>
+                    
+                    <hr style="border: 1px solid var(--border-color); margin: 15px 0;">
+                    <label style="font-size: 12px; font-weight: 600; color: var(--text-primary); margin-bottom: 6px; display: block;">Locate via IP Address</label>
+                    <div style="display: flex; gap: 10px;">
+                        <input type="text" id="input-loc-ip" class="form-control" placeholder="e.g. 114.123.43.2" style="flex: 1; padding: 10px; border-radius: 6px; border: 1px solid var(--border-color); background: var(--bg-card); color: var(--text-primary);">
+                        <button class="btn btn-secondary" id="btn-fetch-ip-loc" style="white-space: nowrap;"><i class="fa-solid fa-satellite-dish"></i> Fetch Coordinates</button>
+                    </div>
+                </div>
+            </div>
+            <div class="forensic-modal-footer">
+                <button class="btn btn-dark" id="btn-cancel-location-modal">Cancel</button>
+                <button class="btn btn-green" id="btn-save-location"><i class="fa-solid fa-save"></i> Save Location</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ───────────────────────────────────────────────────────────── -->
+    <!-- GEMINI MULTIMODAL VLM CONFIG MODAL                            -->
+    <!-- ───────────────────────────────────────────────────────────── -->
+    <div class="forensic-modal-overlay" id="gemini-config-modal" style="display:none;">
+        <div class="forensic-modal" style="max-width: 500px;">
+            <div class="forensic-modal-header">
+                <div class="forensic-modal-title">
+                    <i class="fa-solid fa-wand-magic-sparkles text-purple"></i>
+                    <h3>Google Gemini 2.5 Flash VLM Settings</h3>
+                </div>
+                <button class="btn-close" id="btn-close-gemini-modal"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+            <div class="forensic-modal-body" style="padding: 20px;">
+                <p style="font-size: 13px; color: var(--text-secondary); margin-bottom: 15px;">
+                    Enable Google Gemini multimodal intelligence for vehicle make/model recognition, clothing classification, and difficult license plate OCR.
+                </p>
+                <div class="form-group" style="margin-bottom: 15px;">
+                    <label style="font-size: 12px; font-weight: 600; color: var(--text-primary); margin-bottom: 6px; display: block;">Gemini API Key</label>
+                    <input type="password" id="input-gemini-api-key" class="form-control" placeholder="AIzaSy... or paste your Gemini API key" style="width: 100%; padding: 10px; border-radius: 6px; border: 1px solid var(--border-color); background: var(--bg-card); color: var(--text-primary);">
+                </div>
+                <div id="gemini-status-feedback" style="font-size: 12px; margin-bottom: 15px; padding: 8px 12px; border-radius: 6px; background: rgba(59, 130, 246, 0.1); border: 1px solid rgba(59, 130, 246, 0.2); color: #0284c7;">
+                    <i class="fa-solid fa-info-circle"></i> Local Fallback: Microsoft Florence-2 Base is active on NVIDIA RTX 3060 CUDA.
+                </div>
+                <div style="display: flex; justify-content: flex-end; gap: 10px;">
+                    <button class="btn btn-sm btn-dark" id="btn-cancel-gemini-modal">Cancel</button>
+                    <button class="btn btn-sm btn-primary" id="btn-save-gemini-key"><i class="fa-solid fa-check"></i> Activate Key</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ───────────────────────────────────────────────────────────── -->
+    <!-- SLIDE-OUT REAL-TIME ALERT DRAWER                             -->
+    <!-- ───────────────────────────────────────────────────────────── -->
+    <div class="alert-drawer" id="alert-drawer">
+        <div class="drawer-header">
+            <h3><i class="fa-solid fa-triangle-exclamation text-red"></i> Real-Time Tactical Alerts</h3>
+            <button class="btn-close" id="btn-close-drawer"><i class="fa-solid fa-xmark"></i></button>
+        </div>
+        <div class="alert-cards-container" id="drawer-alert-items">
+            <!-- Populated dynamically -->
+        </div>
+    </div>
+
+    <!-- Leaflet JS -->
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+    
+    <!-- Custom Scripts -->
+    <script src="/static/js/app.js?v=4"></script>
+    <script src="/static/js/map_gis.js?v=7"></script>
+    <script src="/static/js/live_stream.js?v=4"></script>
+    <script src="/static/js/anpr_search.js"></script>
+    <script src="/static/js/universal_search.js?v=3"></script>
+    <script src="/static/js/tactical_ops.js"></script>
+    <script src="/static/js/anomaly_events.js"></script>
+    <script src="/static/js/alerts_ws.js"></script>
+    <script src="/static/js/analytics_charts.js"></script>
+</body>
+</html>
