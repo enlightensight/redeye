@@ -12,7 +12,6 @@ import math
 import time
 from typing import Dict, List, Any, Optional
 from datetime import datetime
-from backend.config import RTSP_IP
 from backend.database.schema import get_db_connection
 
 
@@ -62,7 +61,7 @@ class TacticalInnovationsEngine:
             "rendezvous_landmark": "Koba Circle Flyover Approach (Overhead Track Lock)",
             "optical_payload": "30x Optical Zoom + FLIR Thermal Infrared Sensor",
             "status": "AIRBORNE_INTERCEPT_LOCKED",
-            "live_telemetry_stream": f"rtsp://{RTSP_IP}:8554/stream/drone_alpha9"
+            "live_telemetry_stream": "simulated"
         }
 
     @classmethod

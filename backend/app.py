@@ -18,8 +18,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse, Response, RedirectResponse
 
-from .database.schema import init_db, get_db_connection
-from .database.seed_data import seed_database
+from .database.schema import init_db
 from .routers import (
     auth,
     cameras,
@@ -34,8 +33,7 @@ from .routers import (
     search_upload,
     tactical_ops,
     anomaly_events,
-    review,
-    ingest
+    review
 )
 from .routers.auth import verify_session_token
 from .routers.alerts import alert_manager
@@ -48,14 +46,6 @@ FRONTEND_DIR = POC_DIR / "frontend"
 async def lifespan(app: FastAPI):
     # Startup: Ensure DB is initialized
     init_db()
-    conn = get_db_connection()
-    c = conn.cursor()
-    c.execute("SELECT COUNT(*) as count FROM cameras;")
-    count = c.fetchone()["count"]
-    conn.close()
-
-    if count < 30:
-        seed_database()
 
     try:
         yield
@@ -156,15 +146,15 @@ app.include_router(search_upload.router, dependencies=auth_dep)
 app.include_router(tactical_ops.router, dependencies=auth_dep)
 app.include_router(anomaly_events.router, dependencies=auth_dep)
 app.include_router(review.router, dependencies=auth_dep)
-app.include_router(ingest.router, dependencies=auth_dep)
 
 # Mount Frontend Static Assets
 if FRONTEND_DIR.exists():
     app.mount("/static", StaticFiles(directory=str(FRONTEND_DIR)), name="static")
 
-DATA_DIR = POC_DIR / "data"
-if DATA_DIR.exists():
-    app.mount("/data", StaticFiles(directory=str(DATA_DIR)), name="data")
+# Only the plate images are served. The database holds camera addresses and must stay private.
+DETECTIONS_DIR = POC_DIR / "data" / "live_detections"
+DETECTIONS_DIR.mkdir(parents=True, exist_ok=True)
+app.mount("/data/live_detections", StaticFiles(directory=str(DETECTIONS_DIR)), name="live_detections")
 
 
 @app.get("/favicon.ico")

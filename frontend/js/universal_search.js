@@ -204,7 +204,7 @@ async function executeUniversalTextSearch(queryText, isUserInitiated = true) {
     container.innerHTML = `
         <div style="grid-column: 1/-1; text-align:center; padding: 30px; color:#00d2ff;">
             <i class="fa-solid fa-satellite-dish fa-spin" style="font-size:28px;"></i>
-            <p style="margin-top:10px; font-size:13px;">Continuously scanning 30 live CCTV feeds until target is found...</p>
+            <p style="margin-top:10px; font-size:13px;">Continuously scanning your live CCTV feeds until target is found...</p>
             ${isUserInitiated ? '<p style="font-size:11px; color:#8b9bb4; margin-top:6px;">Click <strong style="color:#ff1744;">Stop Live Search</strong> to cancel at any time.</p>' : ''}
         </div>
     `;
@@ -399,7 +399,7 @@ function openForensicModal(cand) {
     const isEvent = cand.vehicle_color === 'Event' || (cand.object_type && cand.object_type.includes('Event')) || (cand.matched_identifier && cand.matched_identifier.includes('EVT'));
 
     // Populate modal fields
-    document.getElementById("modal-cam-id").textContent = cand.camera_id || "CAM-001";
+    document.getElementById("modal-cam-id").textContent = cand.camera_id || "";
     document.getElementById("modal-title").textContent = `${cand.camera_name || cand.camera_id} — Evidentiary Capture`;
     
     const fullImg = document.getElementById("modal-full-img");

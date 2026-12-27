@@ -32,26 +32,54 @@ python run_poc.py --host 127.0.0.1
 
 Open http://localhost:8000 and sign in as `police_admin`. Set the passwords in `.env`. If you leave one empty, the server prints a random password when it starts.
 
-The first start creates a database with demo cameras and sightings. Florence-2 (about 900 MB) downloads the first time it is used. For HTTPS with a self-signed certificate, add `--ssl`.
+There are no cameras at first. Add your own as described below. Florence-2 (about 900 MB) downloads the first time it is used. For HTTPS with a self-signed certificate, add `--ssl`.
 
-### Try it
+## Add your camera
 
-Search for one of the demo plates in the tracking tab: `GJ01AB1234`, `GJ27AX9999` or `GJ18ZZ7777`.
+No cameras or camera access are included. Only connect cameras you own or are authorized to use.
 
-### Connect video
+1. Sign in and stay on the map tab.
+2. Click **+ Add Camera Manually**.
+3. Fill in the form:
+   - **Camera ID**: a number such as `1`, which becomes `CAM-001`.
+   - **Location name** and **city**: anything you like.
+   - **GPS coordinates**: click **Pick on Map**, or type them in.
+   - **Camera address**: see the table below.
+4. Click **Upload Camera**.
+5. Open the live tab and choose your camera from the list.
 
-No video or camera access is included. Either:
+| Camera | What to enter as the address |
+|---|---|
+| IP camera, NVR or DVR | Its RTSP address, for example `rtsp://192.168.1.20:554/stream1` |
+| Webcam on the computer running Red EYE | `0` for the first webcam, `1` for the second |
+| HTTP video stream | `http://192.168.1.30:8080/video` |
+| Video file, good for trying it out | The full path, for example `C:/videos/traffic.mp4` |
 
-- **Use your own RTSP server:** set `RTSP_IP`, `RTSP_USERNAME` and `RTSP_PASSWORD` in `.env`. Streams are read from `rtsp://<RTSP_IP>:8554/stream/cam01`, `cam02` and so on.
-- **Use a video file:** in `backend/config.py`, set `ENABLE_TEST_CAMERA_VIDEO = True` and `TEST_VIDEO_PATH`, then open camera `CAM-031`.
+The RTSP path is different for each brand. Look for "RTSP" in the camera's manual or app. If a camera shows as offline, first check that its address plays in [VLC](https://www.videolan.org/) (**Media > Open Network Stream**).
 
-Only connect cameras you are authorized to use.
+**Camera login.** If all your cameras share one login, set `RTSP_USERNAME` and `RTSP_PASSWORD` in `.env` and restart. It is used for every `rtsp://` address that has no login of its own. If the logins differ, put each one in its address: `rtsp://user:password@192.168.1.20:554/stream1`. Those are stored unencrypted in `data/phantomeye.db`. In both cases, write special characters in URL form (`@` becomes `%40`).
+
+**Change a camera.** Add it again with the same ID.
+
+**Add many cameras.** Click **Upload Cameras CSV** and choose a UTF-8 file like this:
+
+```csv
+camera_id,name,latitude,longitude,city,stream_url
+CAM-001,Front gate,23.0225,72.5714,Ahmedabad,rtsp://192.168.1.20:554/stream1
+CAM-002,Car park,23.0231,72.5720,Ahmedabad,rtsp://192.168.1.21:554/stream1
+```
+
+`camera_id`, `name`, `latitude` and `longitude` are required. Without `stream_url`, the camera is only shown on the map.
+
+### Try the route screen
+
+After adding at least one camera, search for a demo plate in the tracking tab: `GJ01AB1234`, `GJ27AX9999` or `GJ18ZZ7777`. The route is **simulated** using your camera locations. It is not a real sighting.
 
 ## Project layout
 
 | Path | What it is |
 |---|---|
-| `backend/` | FastAPI server, login, database, camera adapters |
+| `backend/` | FastAPI server, login, database, camera list |
 | `core_ai/` | Detection, plate reading, tracking, search, vision models |
 | `frontend/` | Dashboard (plain JavaScript, Leaflet map) |
 | `models/`, `yolo26s.pt` | YOLO weights for plates and for vehicles and people |
@@ -65,7 +93,7 @@ More detail is in [ARCHITECTURE_AND_FEATURES_REPORT.md](ARCHITECTURE_AND_FEATURE
 This is a prototype with known security gaps. Keep it on `127.0.0.1` until they are fixed:
 
 - A fixed API key (`DEV_POC_TOKEN`, in `backend/app.py` and the frontend) gives access to the API without a login.
-- The `data/` folder, including the database, is served at `/data` without a login.
+- Saved number plate images are served at `/data/live_detections` without a login.
 - `run_poc.py` listens on all network interfaces unless you pass `--host 127.0.0.1`.
 
 ## Responsible use

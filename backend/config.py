@@ -16,7 +16,6 @@ if env_path.exists():
 
 RTSP_USERNAME = os.getenv("RTSP_USERNAME", "")
 RTSP_PASSWORD = os.getenv("RTSP_PASSWORD", "")
-RTSP_IP = os.getenv("RTSP_IP", "camera-stream.local")
 
 
 # ---------------------------------------------------------
@@ -31,10 +30,6 @@ ENABLE_BACKGROUND_DAEMON = False
 # ---------------------------------------------------------
 TEST_CAMERA_ID = "CAM-031"
 
-# 1. Video Testing Mode
-ENABLE_TEST_CAMERA_VIDEO = False
-TEST_VIDEO_PATH = "path/to/video.mp4"
-
-# 2. Frames Testing Mode
+# Frames Testing Mode
 ENABLE_TEST_CAMERA_FRAMES = False
 TEST_FRAMES_DIR = "path/to/frames"

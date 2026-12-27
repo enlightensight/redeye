@@ -15,6 +15,7 @@ from fastapi import APIRouter, File, HTTPException, UploadFile
 from pydantic import BaseModel
 from core_ai.indexer import _CACHE_LOCK, _OFFLINE_RTSP_CAMS
 from ..database.schema import get_db_connection
+from ..database.camera_registry import hide_login
 
 router = APIRouter(prefix="/api/cameras", tags=["Central CCTV Registry"])
 
@@ -26,9 +27,9 @@ class CameraManualCreate(BaseModel):
     location_name: Optional[str] = None
     latitude: float
     longitude: float
-    department: Optional[str] = "Home Department (Police / CSITMS)"
+    department: Optional[str] = "General"
     vms_vendor: Optional[str] = "Generic ONVIF"
-    city: Optional[str] = "Gandhinagar"
+    city: Optional[str] = "Unspecified"
     district: Optional[str] = None
     status: Optional[str] = "ACTIVE"
     stream_url: Optional[str] = None
@@ -72,6 +73,7 @@ def list_cameras(
     result = []
     for r in rows:
         d = dict(r)
+        d["stream_url"] = hide_login(d["stream_url"])
         d["tags"] = json.loads(d["tags"]) if d.get("tags") else []
 
         # Clean binary status: ACTIVE vs DEACTIVE
@@ -173,16 +175,13 @@ def create_camera_manually(data: CameraManualCreate):
     cam_name = (data.name or data.location_name or loc_name).strip()
 
     # City and District
-    city = (data.city or "Gandhinagar").strip()
+    city = (data.city or "Unspecified").strip()
     district = (data.district or f"{city} District").strip()
 
     # Stream URL
     stream_url = (data.stream_url or "").strip()
-    if not stream_url:
-        stream_id = cam_id.lower().replace("-", "")
-        stream_url = f"rtsp://127.0.0.1:8554/live/{stream_id}"
 
-    department = (data.department or "Home Department (Police / CSITMS)").strip()
+    department = (data.department or "General").strip()
     vms_vendor = (data.vms_vendor or "Generic ONVIF").strip()
     status = (data.status or "ACTIVE").strip().upper()
     vms_adapter = (data.vms_adapter or "rtsp").strip().lower()
@@ -241,6 +240,7 @@ def create_camera_manually(data: CameraManualCreate):
         created_row = dict(cursor.fetchone())
         conn.close()
 
+        created_row["stream_url"] = hide_login(created_row["stream_url"])
         created_row["operational_status"] = created_row["status"]
         created_row["status_label"] = created_row["status"]
         created_row["color_code"] = "#00e676" if created_row["status"] == "ACTIVE" else "#ff1744"
@@ -286,14 +286,12 @@ async def upload_cameras_csv(file: UploadFile = File(...)):
             cam_id = row["camera_id"].strip()
             name = row["name"].strip()
             location_name = row.get("location_name", name).strip()
-            department = row.get("department", "Home Department (Police / CSITMS)").strip()
+            department = row.get("department", "General").strip()
             vms_vendor = row.get("vms_vendor", "Generic ONVIF").strip()
-            city = row.get("city", "Gandhinagar").strip()
+            city = row.get("city", "Unspecified").strip()
             district = row.get("district", f"{city} District").strip()
             status = row.get("status", "ACTIVE").strip().upper()
             stream_url = row.get("stream_url", "").strip()
-            if not stream_url:
-                stream_url = f"rtsp://127.0.0.1:8554/live/{cam_id.lower().replace('-', '')}"
 
             cursor.execute(
                 """

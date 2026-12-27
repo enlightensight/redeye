@@ -1,7 +1,7 @@
 """
 Universal Multi-Modal Search Engine & Continuous Video Timeline Indexer
 Processes text descriptions (persons, clothing colors, vehicle models, plates) and photo uploads,
-executes deep GPU YOLOv8 detection across all 30 CCTV video feeds and timeline frames,
+executes deep GPU YOLOv8 detection across all CCTV video feeds and timeline frames,
 and retrieves authentic evidentiary screenshots with exact pixel bounding boxes.
 """
 
@@ -231,8 +231,8 @@ class UniversalSearchEngine:
         else:
             raise ValueError("Provide either text query or photo upload")
 
-        # Real-Time Live Grid Scanning across all 30 Cameras with Gemini 2.5 Flash & Florence-2 Verification
-        from backend.database.seed_data import OFFICIAL_30_SENTINEL_GRID
+        # Real-Time Live Grid Scanning across all cameras with Gemini 2.5 Flash & Florence-2 Verification
+        from backend.database.camera_registry import get_cameras
         from core_ai.detector import RealTimeDetector
         from core_ai.florence_vlm import florence_engine
         from core_ai.gemini_vlm import gemini_vlm
@@ -335,14 +335,17 @@ class UniversalSearchEngine:
             # Check if this search has been cancelled
             if search_id and cls.is_cancelled(search_id):
                 break
-            # Parallel-fetch all 30 real-time live RTSP camera frames in ~2.0s
+            cameras = get_cameras()
+            if not cameras:
+                break
+            # Parallel-fetch live frames from all cameras
             try:
-                preload_live_camera_frames([cam["cam_id"] for cam in OFFICIAL_30_SENTINEL_GRID])
+                preload_live_camera_frames([cam["cam_id"] for cam in cameras])
             except Exception:
                 pass
     
-            # Scan active cameras across Gujarat Sentinel grid
-            for cam in OFFICIAL_30_SENTINEL_GRID:
+            # Scan the user's active cameras
+            for cam in cameras:
                 cid = cam["cam_id"]
                 cname = cam["name"]
                 city = cam["city"]

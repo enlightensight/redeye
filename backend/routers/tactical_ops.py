@@ -82,7 +82,7 @@ def process_voice_command(req: VoiceCommandRequest):
     {{
         "intent": "SEARCH_VEHICLE",
         "target_query": "GJ01AB1234",
-        "radio_response": "Acknowledged. Searching all 30 CCTV nodes for suspect Fortuner GJ01AB1234."
+        "radio_response": "Acknowledged. Searching all CCTV nodes for suspect Fortuner GJ01AB1234."
     }}
     """
     ai_raw = call_gemini_api(prompt)
@@ -146,16 +146,6 @@ def generate_forensic_dossier(plate_number: str):
     vahan_data = dict(vahan_row) if vahan_row else {}
 
     conn.close()
-
-    # Fallback to simulated corridor waypoints if vehicle_anpr is clean
-    if not waypoints:
-        waypoints = [
-            {"camera_id": "CAM-002", "camera_name": "02 Janpath", "city": "Ahmedabad", "timestamp": "13:42:15", "speed_kmh": 48.0},
-            {"camera_id": "CAM-001", "camera_name": "01 Chiman bhai Bridge", "city": "Ahmedabad", "timestamp": "13:52:40", "speed_kmh": 54.0},
-            {"camera_id": "CAM-005", "camera_name": "05 Visat teen Rasta", "city": "Ahmedabad", "timestamp": "14:02:18", "speed_kmh": 58.0},
-            {"camera_id": "CAM-012", "camera_name": "12 Tri Mandir Adalaj Tollnaka", "city": "Gandhinagar", "timestamp": "14:12:05", "speed_kmh": 68.0},
-            {"camera_id": "CAM-016", "camera_name": "16 Visat P2", "city": "Ahmedabad", "timestamp": "14:25:55", "speed_kmh": 72.0}
-        ]
 
     dossier_body = {
         "dossier_id": f"DOS-GJ-POLICE-{int(time.time())}",
@@ -221,7 +211,7 @@ def get_apb_poster(plate_number: str):
         <div class="content-box">
             <div class="photo-zone">
                 <img src="/static/assets/sample_feed.jpg" alt="Suspect Vehicle Snapshot" />
-                <div style="font-size: 12px; margin-top: 8px; font-weight: bold;">LAST CCTV SIGHTING: CAM-016 (Visat P2)</div>
+                <div style="font-size: 12px; margin-top: 8px; font-weight: bold;">SAMPLE IMAGE</div>
             </div>
             <div class="details-zone">
                 <div style="font-size: 14px; color: #d32f2f; font-weight: bold;">WANTED SUSPECT VEHICLE</div>
@@ -275,24 +265,12 @@ def export_evidence_csv(plate_number: str):
         "Latitude", "Longitude", "Evidentiary_Standard"
     ])
 
-    if rows:
-        for r in rows:
-            writer.writerow([
-                r["anpr_id"], r["camera_id"], r["camera_name"], r["city"], r["district"],
-                r["timestamp"], r["plate_number"], r["speed_kmh"], r["direction"],
-                r["latitude"], r["longitude"], "SEC_65B_SUPPORTED"
-            ])
-    else:
-        # Fallback corridor waypoints
-        default_pts = [
-            ("EV-001", "CAM-002", "02 Janpath", "Ahmedabad", "Ahmedabad", "13:42:15", plate_number, 52.0, "North", 23.0560, 72.5710),
-            ("EV-002", "CAM-001", "01 Chiman bhai Bridge", "Ahmedabad", "Ahmedabad", "13:52:40", plate_number, 55.0, "North", 23.0785, 72.5840),
-            ("EV-003", "CAM-005", "05 Visat teen Rasta", "Ahmedabad", "Ahmedabad", "14:02:18", plate_number, 58.0, "North", 23.1090, 72.5890),
-            ("EV-004", "CAM-012", "12 Tri Mandir Adalaj Tollnaka", "Gandhinagar", "Gandhinagar", "14:12:05", plate_number, 68.0, "North", 23.1680, 72.5820),
-            ("EV-005", "CAM-016", "16 Visat P2", "Ahmedabad", "Ahmedabad", "14:25:55", plate_number, 72.0, "North", 23.1120, 72.5920)
-        ]
-        for pt in default_pts:
-            writer.writerow(list(pt) + ["SEC_65B_SUPPORTED"])
+    for r in rows:
+        writer.writerow([
+            r["anpr_id"], r["camera_id"], r["camera_name"], r["city"], r["district"],
+            r["timestamp"], r["plate_number"], r["speed_kmh"], r["direction"],
+            r["latitude"], r["longitude"], "SEC_65B_SUPPORTED"
+        ])
 
     # Log forensic export audit event
     log_audit_event(
@@ -302,7 +280,7 @@ def export_evidence_csv(plate_number: str):
         action="EXPORT_EVIDENCE_CSV",
         resource_type="CSV_LEDGER",
         resource_id=plate_number,
-        details={"rows_exported": len(rows) if rows else len(default_pts)}
+        details={"rows_exported": len(rows)}
     )
 
     csv_data = output.getvalue()

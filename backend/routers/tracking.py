@@ -66,8 +66,8 @@ def get_vehicle_trajectory(plate_number: str):
                     "is_flagged": 1 if v_info.get("is_flagged") else 0,
                     "fir_reference": v_info.get("fir_ref", "Nominal Record")
                 })
-        else:
-            raise HTTPException(status_code=404, detail=f"No sightings recorded yet for plate {clean_plate}. Please search in ANPR & VAHAN Search (Tab 3).")
+    if not rows:
+        raise HTTPException(status_code=404, detail=f"No sightings recorded yet for plate {clean_plate}. Add a camera first, then search again.")
 
     waypoints = []
     kinematic_scores = []

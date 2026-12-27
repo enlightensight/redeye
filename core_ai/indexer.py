@@ -5,10 +5,10 @@ a 60-second in-memory ring buffer per camera for instantaneous evidentiary scree
 """
 
 import os
+import sqlite3
 import time
 import socket
-import base64
-from urllib.parse import unquote
+from urllib.parse import urlsplit
 import cv2
 import numpy as np
 import threading
@@ -18,7 +18,7 @@ from datetime import datetime
 from collections import deque
 from concurrent.futures import ThreadPoolExecutor, as_completed, TimeoutError as FuturesTimeoutError
 
-from backend.config import RTSP_USERNAME, RTSP_PASSWORD, RTSP_IP
+from backend.database.camera_registry import get_cameras, get_stream_source
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 EVIDENCE_DIR = BASE_DIR / "data" / "evidence_frames"
@@ -30,64 +30,34 @@ os.environ["OPENCV_FFMPEG_CAPTURE_OPTIONS"] = "rtsp_transport;tcp|stimeout;25000
 _LIVE_FRAME_CACHE: Dict[str, Dict[str, Any]] = {}
 _OFFLINE_RTSP_CAMS: Dict[str, float] = {}
 _CACHE_LOCK = threading.Lock()
-_AUTH_HEADER = "Basic " + base64.b64encode(f"{unquote(RTSP_USERNAME)}:{unquote(RTSP_PASSWORD)}".encode()).decode("ascii")
-
-
-def get_rtsp_url_for_cam(camera_id: str) -> str:
-    """Returns the authentic authenticated live RTSP stream URL for Gujarat Police CCTV."""
-    try:
-        from backend.config import ENABLE_TEST_CAMERA_VIDEO, TEST_CAMERA_ID, TEST_VIDEO_PATH
-        if ENABLE_TEST_CAMERA_VIDEO and camera_id == TEST_CAMERA_ID and Path(TEST_VIDEO_PATH).exists():
-            return TEST_VIDEO_PATH
-    except Exception:
-        pass
-
-    try:
-        c_num = int(camera_id.replace("CAM-", ""))
-    except Exception:
-        c_num = 1
-    auth = f"{RTSP_USERNAME}:{RTSP_PASSWORD}@" if RTSP_USERNAME else ""
-    return f"rtsp://{auth}{RTSP_IP}:8554/stream/cam{c_num:02d}"
 
 
 def probe_rtsp_online(camera_id: str, timeout_s: float = 2.0) -> bool:
     """
-    Rapidly checks if the authentic Gujarat Police RTSP stream is actively broadcasting.
-    Executes a direct RTSP DESCRIBE query over raw TCP socket.
-    Prevents OpenCV VideoCapture from hanging on dead or unreachable feeds.
+    Quickly checks that the camera's address can be reached, so that OpenCV
+    does not hang on a dead feed.
     """
-    # [TEST HACK]: Force CAM-004 to be online for local MP4 pipeline testing
-    if camera_id == "CAM-004":
-        return True
-
+    source = get_stream_source(camera_id)
+    if "://" not in source:
+        return source.isdigit() or os.path.isfile(source)
     try:
-        c_num = int(camera_id.replace("CAM-", ""))
-    except Exception:
-        c_num = 1
-
-    s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-    s.settimeout(timeout_s)
-    try:
-        s.connect((RTSP_IP, 8554))
-        req = (
-            f"DESCRIBE rtsp://{RTSP_IP}:8554/stream/cam{c_num:02d} RTSP/1.0\r\n"
-            f"CSeq: 1\r\n"
-            f"Authorization: {_AUTH_HEADER}\r\n\r\n"
-        )
-        s.sendall(req.encode("ascii"))
-        resp = s.recv(512).decode("latin1")
-        return "200 OK" in resp
-    except Exception:
+        url = urlsplit(source)
+        port = url.port or {"http": 80, "https": 443}.get(url.scheme, 554)
+        with socket.create_connection((url.hostname, port), timeout=timeout_s):
+            return True
+    except (OSError, ValueError):
         return False
-    finally:
-        s.close()
 
 
 def fetch_single_rtsp_frame(camera_id: str, timeout_ms: int = 2500) -> Optional[np.ndarray]:
     """
-    Connects directly to the authentic Gujarat Sentinel live RTSP network stream.
-    Strictly reads from the live IP camera feed. Zero local recorded video files.
+    Reads one frame from the address the user set for this camera.
+    Webcams are skipped: they are only opened while someone is watching them.
     """
+    source = get_stream_source(camera_id)
+    if source.isdigit():
+        return None
+
     now = time.time()
     with _CACHE_LOCK:
         if camera_id in _OFFLINE_RTSP_CAMS and (now - _OFFLINE_RTSP_CAMS[camera_id]) < 60.0:
@@ -99,9 +69,8 @@ def fetch_single_rtsp_frame(camera_id: str, timeout_ms: int = 2500) -> Optional[
             _OFFLINE_RTSP_CAMS[camera_id] = now
         return None
 
-    rtsp_url = get_rtsp_url_for_cam(camera_id)
     try:
-        cap = cv2.VideoCapture(rtsp_url, cv2.CAP_FFMPEG)
+        cap = cv2.VideoCapture(source, cv2.CAP_FFMPEG)
         ret, frame = False, None
         if cap.isOpened():
             ret, frame = cap.read()
@@ -127,7 +96,7 @@ def fetch_single_rtsp_frame(camera_id: str, timeout_ms: int = 2500) -> Optional[
 
 class RTSPLiveManager:
     """
-    Continuous background harvester for authentic Gujarat Police Sentinel CCTV live feeds.
+    Continuous background harvester for the user's camera feeds.
     Maintains a rolling warm cache of genuine live frames from all online cameras.
     Zero usage of recorded streams or stale snapshots.
     """
@@ -149,8 +118,11 @@ class RTSPLiveManager:
 
     def _harvest_loop(self):
         time.sleep(2.0)
-        cids = [f"CAM-{i:03d}" for i in range(1, 31)]
         while self.running:
+            try:
+                cids = [c["cam_id"] for c in get_cameras()]
+            except sqlite3.OperationalError:  # tables are not created yet on the very first start
+                cids = []
             now = time.time()
             active_targets = []
 
@@ -282,7 +254,7 @@ def get_authentic_camera_frame(camera_id: str, frame_offset: Optional[int] = Non
     # 4. Authentic telemetry placeholder for offline / reconnecting cameras (mean brightness < 20)
     frame = np.full((1080, 1920, 3), 16, dtype=np.uint8)
     now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-    cv2.putText(frame, f"GUJARAT POLICE SENTINEL CCTV | {camera_id} | LIVE FEED RE-CONNECTING", (60, 80),
+    cv2.putText(frame, f"RED EYE | {camera_id} | LIVE FEED RE-CONNECTING", (60, 80),
                 cv2.FONT_HERSHEY_SIMPLEX, 0.9, (0, 210, 255), 2)
     cv2.putText(frame, f"TIMESTAMP: {now_str} IST | RTSP TRANSPORT EDGE TIMEOUT", (60, 130),
                 cv2.FONT_HERSHEY_SIMPLEX, 0.7, (180, 180, 180), 2)

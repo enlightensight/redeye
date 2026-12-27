@@ -16,37 +16,9 @@ from core_ai.detector import RealTimeDetector
 from core_ai.tracker import ZeroTrailTracker
 from core_ai.reid_extractor import reid_extractor
 from core_ai.indexer import global_indexer
+from backend.database.camera_registry import get_cameras
 
 BASE_DIR = Path(__file__).resolve().parent.parent
-LOCAL_STREAMS = BASE_DIR / "data" / "recorded_streams"
-FALLBACK_STREAMS = Path("c:/projects/crime_tracking/PhantomEye-main/PhantomEye-main/data/recorded_streams")
-STREAMS_DIR = LOCAL_STREAMS if LOCAL_STREAMS.is_dir() else (FALLBACK_STREAMS if FALLBACK_STREAMS.is_dir() else LOCAL_STREAMS)
-
-# Real 30-Camera Sentinel Grid mapped to authentic video streams
-from backend.database.seed_data import OFFICIAL_30_SENTINEL_GRID
-
-CAMERA_REGISTRY = []
-for c in OFFICIAL_30_SENTINEL_GRID:
-    c_id = c["cam_id"]
-    try:
-        c_num = int(c_id.replace("CAM-", ""))
-    except Exception:
-        c_num = 1
-    file_idx = ((c_num - 1) % 8) + 1
-    vid_file = f"cam{file_idx:02d}.mp4"
-    if not (STREAMS_DIR / vid_file).exists():
-        vid_file = "cam05.mp4"
-
-    CAMERA_REGISTRY.append({
-        "camera_id": c_id,
-        "camera_name": c["name"],
-        "city": c["city"],
-        "district": c.get("district", f"{c['city']} District"),
-        "lat": c["lat"],
-        "lng": c["lng"],
-        "video_file": vid_file,
-        "quality": round(0.90 + ((c_num % 6) * 0.01), 2)
-    })
 
 
 class VideoTimelineIndexer:
@@ -159,23 +131,20 @@ class VideoTimelineIndexer:
         global_indexer.observations.clear()
         total_indexed_tracks = 0
 
-        print(f"[*] Starting Video Timeline Indexing across {len(CAMERA_REGISTRY)} authentic cameras...")
+        # Only cameras whose address is a video file can be indexed from start to end
+        file_cameras = [c for c in get_cameras() if Path(c["stream_url"]).is_file()]
+        print(f"[*] Starting Video Timeline Indexing across {len(file_cameras)} video files...")
 
-        for cam in CAMERA_REGISTRY:
-            cid = cam["camera_id"]
-            cname = cam["camera_name"]
+        for cam in file_cameras:
+            cid = cam["cam_id"]
+            cname = cam["name"]
             city = cam["city"]
             lat = cam["lat"]
             lng = cam["lng"]
-            vid_file = cam["video_file"]
-            quality = cam["quality"]
+            vid_file = Path(cam["stream_url"]).name
+            quality = 0.92
 
-            mp4_path = STREAMS_DIR / vid_file
-            if not mp4_path.exists():
-                print(f"[!] Warning: Video file not found {mp4_path}, skipping.")
-                continue
-
-            cap = cv2.VideoCapture(str(mp4_path))
+            cap = cv2.VideoCapture(cam["stream_url"])
             if not cap.isOpened():
                 continue
 

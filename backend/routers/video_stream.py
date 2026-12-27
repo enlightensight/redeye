@@ -27,6 +27,7 @@ from core_ai.indexer import probe_rtsp_online
 from core_ai.gemini_vlm import GeminiVisionEngine
 from core_ai.florence_vlm import FlorenceVisionEngine
 from ..database.schema import get_db_connection
+from ..database.camera_registry import get_stream_source
 from .alerts import alert_manager
 
 router = APIRouter(prefix="/api/video", tags=["Live Video AI Streaming"])
@@ -158,7 +159,7 @@ class LiveCameraProcessor:
                 pass
 
         # Fallback to telemetry graphics if video file unreadable
-        init_frame = self._build_telemetry_frame("CONNECTING TO GUJARAT POLICE CCTV FEED...")
+        init_frame = self._build_telemetry_frame("CONNECTING TO CAMERA...")
         self.raw_frame = init_frame.copy()
         _, jpg = cv2.imencode('.jpg', init_frame, [cv2.IMWRITE_JPEG_QUALITY, 80])
         self.last_frame = jpg.tobytes()
@@ -166,7 +167,7 @@ class LiveCameraProcessor:
     def _build_telemetry_frame(self, message: str) -> np.ndarray:
         tel = np.full((540, 960, 3), 16, dtype=np.uint8)
         now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-        cv2.putText(tel, f"GUJARAT POLICE SENTINEL CCTV | {self.camera_id}", (40, 220),
+        cv2.putText(tel, f"RED EYE | {self.camera_id}", (40, 220),
                     cv2.FONT_HERSHEY_SIMPLEX, 0.75, (0, 210, 255), 2)
         cv2.putText(tel, message, (40, 260),
                     cv2.FONT_HERSHEY_SIMPLEX, 0.65, (0, 255, 128), 2)
@@ -175,32 +176,7 @@ class LiveCameraProcessor:
         return tel
 
     def _resolve_stream_source(self, camera_id: str) -> tuple[str, Optional[str]]:
-        from backend.config import ENABLE_TEST_CAMERA_VIDEO, TEST_VIDEO_PATH, TEST_CAMERA_ID
-        
-        # [TEST HACK]: Inject local MP4 file for pipeline testing on the configured test camera
-        if ENABLE_TEST_CAMERA_VIDEO and camera_id == TEST_CAMERA_ID:
-            return TEST_VIDEO_PATH, TEST_VIDEO_PATH
-
-        fallback_path = find_recorded_stream(self.cam_num)
-        try:
-            from ..database.schema import get_db_connection
-            conn = get_db_connection()
-            row = conn.execute("SELECT stream_url FROM cameras WHERE camera_id = ?", (camera_id,)).fetchone()
-            conn.close()
-            if row and row["stream_url"]:
-                url = row["stream_url"]
-                # Inject credentials at runtime so they aren't stored in the database
-                if url.startswith("rtsp://"):
-                    try:
-                        from ..config import RTSP_USERNAME, RTSP_PASSWORD
-                        if RTSP_USERNAME and RTSP_PASSWORD:
-                            url = url.replace("rtsp://", f"rtsp://{RTSP_USERNAME}:{RTSP_PASSWORD}@")
-                    except ImportError:
-                        pass
-                return url, fallback_path
-        except Exception:
-            pass
-        return f"rtsp://mock-camera-stream/{camera_id}", fallback_path
+        return get_stream_source(camera_id), find_recorded_stream(self.cam_num)
 
     def _worker(self):
         is_rtsp = True
@@ -245,7 +221,9 @@ class LiveCameraProcessor:
                     if ENABLE_TEST_CAMERA_FRAMES and self.camera_id == TEST_CAMERA_ID:
                         self.cap_rtsp = FramesCapture(TEST_FRAMES_DIR, fps=10.0)
                     else:
-                        if is_rtsp:
+                        if current_source_rtsp.isdigit():  # webcam number
+                            self.cap_rtsp = cv2.VideoCapture(int(current_source_rtsp))
+                        elif is_rtsp:
                             self.cap_rtsp = cv2.VideoCapture(current_source_rtsp, cv2.CAP_FFMPEG, [cv2.CAP_PROP_OPEN_TIMEOUT_MSEC, 6000, cv2.CAP_PROP_READ_TIMEOUT_MSEC, 8000])
                         else:
                             self.cap_rtsp = cv2.VideoCapture(current_source_rtsp)
@@ -839,8 +817,10 @@ def get_processor(camera_id: str) -> LiveCameraProcessor:
             if not proc.running:
                 del active_captures[cid]
 
-        if camera_id in active_captures and active_captures[camera_id].running:
-            return active_captures[camera_id]
+        # Reuse the open stream unless the camera's address was changed
+        proc = active_captures.get(camera_id)
+        if proc and proc.rtsp_url == get_stream_source(camera_id):
+            return proc
 
         # Stop any other active processors to avoid excess GPU load
         for cid, proc in list(active_captures.items()):

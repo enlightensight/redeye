@@ -1,6 +1,6 @@
 /**
  * Leaflet GIS Tactical Map Engine
- * Visualizes 50 Camera Registry Nodes, FOV Coverage Cones, and Animated Trajectory Routes.
+ * Visualizes Camera Registry Nodes, FOV Coverage Cones, and Animated Trajectory Routes.
  */
 
 window.allCameras = [];
@@ -8,6 +8,7 @@ window.gisMap = null;
 window.trajectoryMap = null;
 let cameraMarkers = {};
 let fovConesLayer = null;
+let camerasLoaded = false;
 
 document.addEventListener("DOMContentLoaded", () => {
     initGISMap();
@@ -38,10 +39,17 @@ async function loadCameras() {
         const data = await res.json();
         window.allCameras = data.cameras;
         
-        populateDepartmentFilter(window.allCameras);
+        populateFilter("filter-dept", window.allCameras.map(c => c.department));
+        populateFilter("filter-city", window.allCameras.map(c => c.city));
         populateQuickSelect(window.allCameras);
         renderCameraMarkers(window.allCameras);
         renderCameraList(window.allCameras);
+
+        // Show the user's cameras when the page opens
+        if (!camerasLoaded && window.allCameras.length) {
+            window.gisMap.fitBounds(window.allCameras.map(c => [c.latitude, c.longitude]), { maxZoom: 15 });
+        }
+        camerasLoaded = true;
     } catch (e) {
         console.error("Error loading cameras:", e);
     }
@@ -49,8 +57,12 @@ async function loadCameras() {
 
 function populateQuickSelect(cameras) {
     const selectQuick = document.getElementById("select-cam-quick");
-    if (!selectQuick || !cameras || !cameras.length) return;
-    const currentVal = selectQuick.value || window.currentCamId || "CAM-001";
+    if (!selectQuick) return;
+    if (!cameras.length) {
+        selectQuick.innerHTML = '<option value="">No cameras yet</option>';
+        return;
+    }
+    const currentVal = selectQuick.value;
     selectQuick.innerHTML = "";
     cameras.forEach(cam => {
         const opt = document.createElement("option");
@@ -63,16 +75,18 @@ function populateQuickSelect(cameras) {
     });
 }
 
-function populateDepartmentFilter(cameras) {
-    const deptSelect = document.getElementById("filter-dept");
-    const depts = [...new Set(cameras.map(c => c.department))].sort();
-    
-    depts.forEach(d => {
+function populateFilter(selectId, values) {
+    const select = document.getElementById(selectId);
+    const current = select.value;
+    while (select.options.length > 1) select.remove(1); // keep the "All" option
+
+    [...new Set(values)].sort().forEach(v => {
         const opt = document.createElement("option");
-        opt.value = d;
-        opt.textContent = d;
-        deptSelect.appendChild(opt);
+        opt.value = v;
+        opt.textContent = v;
+        select.appendChild(opt);
     });
+    select.value = current;
 }
 
 function renderCameraMarkers(cameras) {
@@ -170,7 +184,7 @@ function drawFovCone(lat, lng, heading, fov, radiusMeters) {
 
 function renderCameraList(cameras) {
     const listEl = document.getElementById("camera-list-items");
-    listEl.innerHTML = "";
+    listEl.innerHTML = cameras.length ? "" : '<div class="cam-item-meta">No cameras. Click "Add Camera Manually" to add yours.</div>';
 
     cameras.forEach(cam => {
         const isActive = (cam.operational_status === "ACTIVE" || cam.status === "ACTIVE");
@@ -343,6 +357,7 @@ document.getElementById("btn-cancel-location-modal")?.addEventListener("click", 
             if (data.success) {
                 alert(data.message);
                 loadCameras();
+                loadOverviewTelemetry();
             } else {
                 alert(data.detail || data.message || "Failed to upload CSV.");
             }
@@ -373,7 +388,7 @@ function openManualCameraModal() {
     
     // Auto-suggest next Camera ID if input is empty
     const idInput = document.getElementById("input-manual-cam-id");
-    if (idInput && !idInput.value && window.allCameras && window.allCameras.length) {
+    if (idInput && !idInput.value) {
         let maxNum = 0;
         window.allCameras.forEach(c => {
             const m = c.camera_id.match(/CAM-(\d+)/);
@@ -504,7 +519,7 @@ document.addEventListener("DOMContentLoaded", () => {
         const latInput = parseFloat(document.getElementById("input-manual-cam-lat").value);
         const lngInput = parseFloat(document.getElementById("input-manual-cam-lng").value);
         const deptInput = document.getElementById("input-manual-cam-dept").value;
-        const cityInput = document.getElementById("input-manual-cam-city").value;
+        const cityInput = document.getElementById("input-manual-cam-city").value.trim();
         const streamInput = document.getElementById("input-manual-cam-stream").value.trim();
         const statusInput = document.getElementById("input-manual-cam-status").value;
 
@@ -530,8 +545,8 @@ document.addEventListener("DOMContentLoaded", () => {
             longitude: lngInput,
             department: deptInput,
             city: cityInput,
-            district: `${cityInput} District`,
-            stream_url: streamInput || null,
+            district: cityInput,
+            stream_url: streamInput,
             status: statusInput
         };
 
@@ -558,6 +573,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
                 // Refresh cameras list & map
                 await loadCameras();
+                loadOverviewTelemetry();
 
                 // Pan map to new camera and open popup
                 const newCamId = data.camera ? data.camera.camera_id : camIdInput;

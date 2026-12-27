@@ -1,7 +1,6 @@
 """
 PhantomEye Database Schema & Data Access Layer
-Stores Central CCTV Registry (50 cameras across 26 departments),
-AI Events, ANPR Detections, Watchlist Alerts, and VMS Configurations.
+Stores the camera registry, AI Events, ANPR Detections and Watchlist Alerts.
 """
 
 import sqlite3
@@ -109,20 +108,6 @@ def init_db():
         acknowledged_at TIMESTAMP,
         metadata_json TEXT,
         FOREIGN KEY (camera_id) REFERENCES cameras(camera_id)
-    );
-    """)
-
-    # 5. VMS Federation Adapters (Model 3 Middleware)
-    cursor.execute("""
-    CREATE TABLE IF NOT EXISTS vms_clusters (
-        cluster_id TEXT PRIMARY KEY,
-        name TEXT NOT NULL,
-        department TEXT NOT NULL,
-        adapter_type TEXT NOT NULL, -- mock_vms_a, mock_vms_b, milestone, hikvision
-        endpoint_url TEXT NOT NULL,
-        camera_count INTEGER DEFAULT 0,
-        status TEXT DEFAULT 'ONLINE',
-        last_sync TIMESTAMP DEFAULT CURRENT_TIMESTAMP
     );
     """)
 

@@ -119,7 +119,7 @@
         <div class="hud-stats">
             <div class="stat-pill">
                 <span class="stat-lbl">CAMERAS (POC / TARGET)</span>
-                <span class="stat-val text-cyan" id="stat-cameras">50 / 80,000</span>
+                <span class="stat-val text-cyan" id="stat-cameras">0 / 80,000</span>
             </div>
             <div class="stat-pill">
                 <span class="stat-lbl">CONNECTED DEPTS</span>
@@ -194,24 +194,14 @@
                 <div class="filter-group">
                     <label>Filter by Department</label>
                     <select id="filter-dept" class="form-input">
-                        <option value="">All 26 Departments</option>
+                        <option value="">All Departments</option>
                         <!-- Populated dynamically -->
                     </select>
                 </div>
                 <div class="filter-group">
                     <label>Filter by City / District</label>
                     <select id="filter-city" class="form-input">
-                        <option value="">All Gujarat Districts</option>
-                        <option value="Ahmedabad">Ahmedabad</option>
-                        <option value="Gandhinagar">Gandhinagar</option>
-                        <option value="Surat">Surat</option>
-                        <option value="Vadodara">Vadodara</option>
-                        <option value="Rajkot">Rajkot</option>
-                        <option value="Jamnagar">Jamnagar</option>
-                        <option value="Somnath">Somnath</option>
-                        <option value="Valsad">Valsad</option>
-                        <option value="Dahod">Dahod</option>
-                        <option value="Dwarka">Dwarka</option>
+                        <option value="">All Cities</option>
                     </select>
                 </div>
                 <div class="filter-group">
@@ -238,7 +228,7 @@
                 </div>
 
                 <div class="camera-list-box">
-                    <h4>Registered Nodes (<span id="filtered-cam-count">50</span>)</h4>
+                    <h4>Registered Nodes (<span id="filtered-cam-count">0</span>)</h4>
                     <div class="camera-scroll-list" id="camera-list-items">
                         <!-- Populated dynamically -->
                     </div>
@@ -258,7 +248,7 @@
                     <div class="overlay-card">
                         <span class="title">ACTIVE TARGET TRAJECTORY</span>
                         <span class="value text-red" id="active-target-badge">GJ01AB1234 (Toyota Fortuner)</span>
-                        <p class="subtext">5 Cameras Traversed | Last seen at CAM-018</p>
+                        <p class="subtext">Demo vehicle</p>
                         <button class="btn btn-sm btn-cyan" onclick="focusOnTrajectory('GJ01AB1234')">
                             <i class="fa-solid fa-crosshairs"></i> Trace Route
                         </button>
@@ -276,8 +266,8 @@
             <div class="video-main-box">
                 <div class="video-header">
                     <div class="video-title">
-                        <span class="cam-tag" id="live-cam-id">CAM-005</span>
-                        <h3 id="live-cam-title">Visat Teen Rasta CSITMS-31 (Gandhinagar Highway)</h3>
+                        <span class="cam-tag" id="live-cam-id">NO CAMERA</span>
+                        <h3 id="live-cam-title">Select a camera</h3>
                     </div>
                     <div class="video-controls">
                         <select id="select-cam-quick" class="cam-select-quick" title="Quick Select Surveillance Node">
@@ -362,7 +352,7 @@
                         <i class="fa-solid fa-microphone text-cyan"></i> <span id="voice-btn-label">Voice AI</span>
                     </button>
                     <button class="btn btn-primary btn-search-exec" id="btn-run-universal-search">
-                        <i class="fa-solid fa-magnifying-glass-arrow-right"></i> Search 30 CCTVs
+                        <i class="fa-solid fa-magnifying-glass-arrow-right"></i> Search All CCTVs
                     </button>
                     <button class="btn btn-search-exec" id="btn-stop-universal-search" style="display:none; background:linear-gradient(135deg, #ff1744, #d50000); border:none; color:#fff; gap:6px;">
                         <i class="fa-solid fa-stop"></i> Stop Live Search
@@ -471,7 +461,7 @@
                     <div style="display:flex; align-items:center; gap:8px;">
                         <i class="fa-solid fa-circle-info" style="color: #38bdf8; font-size: 14px;"></i>
                         <span>
-                            <strong style="color: #e2e8f0;">Demonstration Mode:</strong> The vehicle trajectory timeline, convoy analysis, and roadblock predictions shown on this page are pre-calibrated baseline demonstration data illustrating how Red EYE's multi-camera tracking, convoy syndicate detection, and predictive interception operate across the 30 Sentinel nodes.
+                            <strong style="color: #e2e8f0;">Demonstration Mode:</strong> The vehicle trajectory timeline, convoy analysis, and roadblock predictions shown on this page are pre-calibrated baseline demonstration data illustrating how Red EYE's multi-camera tracking, convoy syndicate detection, and predictive interception operate across your cameras. They are not real sightings.
                         </span>
                     </div>
                     <span class="badge badge-cyan" style="font-size: 10px; padding: 3px 8px; white-space:nowrap;">WORKFLOW DEMO DATA</span>
@@ -582,7 +572,7 @@
                 <div class="benchmark-card">
                     <div class="benchmark-tag" style="color:#0284c7;">FEDERATED NETWORK</div>
                     <div class="benchmark-title">Cameras Deployed</div>
-                    <div class="benchmark-val" style="color:#0284c7;" id="gap-stat-deployed">50 Active</div>
+                    <div class="benchmark-val" style="color:#0284c7;" id="gap-stat-deployed">0 Active</div>
                 </div>
                 <div class="benchmark-card">
                     <div class="benchmark-tag" style="color:#dc2626;">DEFICIT ANALYSIS</div>
@@ -651,11 +641,11 @@
         <div class="anomalies-layout" style="padding: 20px;">
             <div class="anomalies-header">
                 <div>
-                    <h2 class="anomalies-main-title"><i class="fa-solid fa-shield-halved text-red"></i> Real-Time AI Crime & Emergency Sentry (All 30 Cameras)</h2>
-                    <p class="anomalies-sub-title">Continuous background patrol across all 30 Gujarat Police Sentinel cameras powered by <strong>Google Gemini 2.5 Flash Vision</strong> with <strong>Local Florence-2 VLM & YOLO Spatio-Temporal Fallback</strong>. Strictly monitors <strong>Physical Altercations (Fighting)</strong>, <strong>Armed Subjects (Weapons)</strong>, and <strong>Road Collisions (Accidents)</strong>.</p>
+                    <h2 class="anomalies-main-title"><i class="fa-solid fa-shield-halved text-red"></i> Real-Time AI Crime & Emergency Sentry (All Cameras)</h2>
+                    <p class="anomalies-sub-title">Continuous background patrol across all your cameras powered by <strong>Google Gemini 2.5 Flash Vision</strong> with <strong>Local Florence-2 VLM & YOLO Spatio-Temporal Fallback</strong>. Strictly monitors <strong>Physical Altercations (Fighting)</strong>, <strong>Armed Subjects (Weapons)</strong>, and <strong>Road Collisions (Accidents)</strong>.</p>
                 </div>
                 <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
-                    <button class="btn btn-danger btn-sm" id="btn-scan-live-crimes" style="font-weight:700;"><i class="fa-solid fa-bolt"></i> Sweep All 30 Feeds Now</button>
+                    <button class="btn btn-danger btn-sm" id="btn-scan-live-crimes" style="font-weight:700;"><i class="fa-solid fa-bolt"></i> Sweep All Feeds Now</button>
                     <button class="btn btn-outline-cyan btn-sm" id="btn-toggle-sentry" style="font-weight:600;"><i class="fa-solid fa-radar fa-spin"></i> Sentry Patrol: ACTIVE</button>
                     <button class="btn btn-secondary btn-sm" id="btn-open-params-modal"><i class="fa-solid fa-sliders"></i> Detection Parameters</button>
                     <button class="btn btn-secondary btn-sm" id="btn-open-test-modal" style="border-color:#38bdf8; color:#38bdf8;"><i class="fa-solid fa-vial"></i> Test Incident on Camera</button>
@@ -669,12 +659,12 @@
                 <div style="display:flex; align-items:center; gap:12px;">
                     <div style="width:12px; height:12px; border-radius:50%; background:#10b981; box-shadow:0 0 10px #10b981;" id="sentry-pulse-dot"></div>
                     <div>
-                        <div style="font-size:12px; font-weight:700; color:#f8fafc;" id="sentry-status-text">Autonomous Background Sentry: ACTIVE (Looping All 30 Cameras)</div>
+                        <div style="font-size:12px; font-weight:700; color:#f8fafc;" id="sentry-status-text">Autonomous Background Sentry: ACTIVE (Looping All Cameras)</div>
                         <div style="font-size:11px; color:#94a3b8;" id="sentry-engine-text">Active Core: Google Gemini 2.5 Flash Vision + Local Florence-2 / YOLO Offline Fallback</div>
                     </div>
                 </div>
                 <div style="display:flex; gap:16px; align-items:center; font-size:12px;">
-                    <div><span style="color:#64748b;">Monitored Nodes:</span> <strong style="color:#38bdf8;" id="sentry-cam-count">30 / 30 Active</strong></div>
+                    <div><span style="color:#64748b;">Monitored Nodes:</span> <strong style="color:#38bdf8;" id="sentry-cam-count">0 Active</strong></div>
                     <div><span style="color:#64748b;">Total Sweeps:</span> <strong style="color:#f59e0b;" id="sentry-sweep-count">0</strong></div>
                     <div><span style="color:#64748b;">Sweep Interval:</span> <strong style="color:#e2e8f0;">Every 20s</strong></div>
                     <div><span style="color:#64748b;">Incidents Flagged:</span> <strong style="color:#ef4444;" id="sentry-crime-count">0</strong></div>
@@ -798,7 +788,7 @@
             </div>
             
             <p style="font-size:12px; color:#94a3b8; margin-bottom:16px; line-height:1.5;">
-                Select any of the <strong>30 Gujarat Sentinel CCTV Cameras</strong> and an incident type to simulate an authentic emergency event. This tests the real-time bounding box annotator, Section 65B timestamping, WebSocket audio/visual broadcast, and PCR unit dispatch.
+                Select any of <strong>your cameras</strong> and an incident type to simulate an authentic emergency event. This tests the real-time bounding box annotator, Section 65B timestamping, WebSocket audio/visual broadcast, and PCR unit dispatch.
             </p>
 
             <div style="display:flex; flex-direction:column; gap:14px;">
@@ -834,8 +824,8 @@
         <div class="forensic-modal-card">
             <div class="forensic-modal-header">
                 <div class="forensic-modal-title">
-                    <span class="badge badge-cyan" id="modal-cam-id">CAM-005</span>
-                    <h3 id="modal-title" style="font-size:16px; color:#fff; margin:0;">05 Visat teen Rasta — Evidentiary Capture</h3>
+                    <span class="badge badge-cyan" id="modal-cam-id"></span>
+                    <h3 id="modal-title" style="font-size:16px; color:#fff; margin:0;">Evidentiary Capture</h3>
                 </div>
                 <button class="btn-close" id="btn-close-forensic-modal" style="background:transparent; border:none; color:#94a3b8; font-size:18px; cursor:pointer;"><i class="fa-solid fa-xmark"></i></button>
             </div>
@@ -872,7 +862,7 @@
                     <div class="forensic-meta-panel">
                         <h4><i class="fa-solid fa-video"></i> Camera Node & GIS Telemetry</h4>
                         <table class="forensic-table-compact">
-                            <tr><td>Camera Name:</td><td id="modal-cam-name">05 Visat teen Rasta</td></tr>
+                            <tr><td>Camera Name:</td><td id="modal-cam-name"></td></tr>
                             <tr><td>Department:</td><td id="modal-cam-dept">Urban Development / Police</td></tr>
                             <tr><td>GPS Coordinates:</td><td id="modal-gps">23.0975° N, 72.5855° E</td></tr>
                             <tr><td>Optical Quality:</td><td id="modal-quality">0.92 (Crisp / High Illumination)</td></tr>
@@ -933,7 +923,7 @@
                     <!-- Description Notice -->
                     <div style="background: rgba(15, 23, 42, 0.7); border-left: 3px solid #00d2ff; padding: 10px 14px; border-radius: 4px;">
                         <p style="font-size: 12.5px; color: #94a3b8; margin: 0; line-height: 1.45;">
-                            Register a physical CCTV camera node into the Gujarat Statewide Unified Central Registry with manual details and coordinates.
+                            Add a camera you own or are authorized to use. To change a camera, add it again with the same ID.
                         </p>
                     </div>
 
@@ -943,13 +933,13 @@
                             <label style="font-size: 11px; font-weight: 700; color: #00d2ff; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 6px; display: block;">
                                 Camera Number / ID <span style="color: #ff1744;">*</span>
                             </label>
-                            <input type="text" id="input-manual-cam-id" class="form-control" placeholder="e.g. CAM-052 or 52" required style="width: 100%; height: 42px; padding: 9px 12px; border-radius: 6px; border: 1px solid rgba(0, 210, 255, 0.25); background: #0f172a; color: #f8fafc; font-size: 13px; font-weight: 600;">
+                            <input type="text" id="input-manual-cam-id" class="form-control" placeholder="e.g. CAM-001 or 1" required style="width: 100%; height: 42px; padding: 9px 12px; border-radius: 6px; border: 1px solid rgba(0, 210, 255, 0.25); background: #0f172a; color: #f8fafc; font-size: 13px; font-weight: 600;">
                         </div>
                         <div>
                             <label style="font-size: 11px; font-weight: 700; color: #00d2ff; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 6px; display: block;">
                                 Location / Landmark Name <span style="color: #ff1744;">*</span>
                             </label>
-                            <input type="text" id="input-manual-cam-location" class="form-control" placeholder="e.g. 01 Chimanbhai Bridge, Sabarmati Riverfront" required style="width: 100%; height: 42px; padding: 9px 12px; border-radius: 6px; border: 1px solid rgba(0, 210, 255, 0.25); background: #0f172a; color: #f8fafc; font-size: 13px;">
+                            <input type="text" id="input-manual-cam-location" class="form-control" placeholder="e.g. Front gate" required style="width: 100%; height: 42px; padding: 9px 12px; border-radius: 6px; border: 1px solid rgba(0, 210, 255, 0.25); background: #0f172a; color: #f8fafc; font-size: 13px;">
                         </div>
                     </div>
 
@@ -985,7 +975,8 @@
                         <div>
                             <label style="font-size: 11px; font-weight: 700; color: #cbd5e1; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 6px; display: block;">Department</label>
                             <select id="input-manual-cam-dept" class="form-control" style="width: 100%; height: 42px; padding: 8px 12px; border-radius: 6px; border: 1px solid rgba(0, 210, 255, 0.25); background: #0f172a; color: #f8fafc; font-size: 13px;">
-                                <option value="Home Department (Police / CSITMS)" selected>Home Department (Police / CSITMS)</option>
+                                <option value="General" selected>General</option>
+                                <option value="Home Department (Police / CSITMS)">Home Department (Police / CSITMS)</option>
                                 <option value="Urban Development / Smart City ICCC">Urban Development / Smart City ICCC</option>
                                 <option value="Transport Department (RTO / GSRTC)">Transport Department (RTO / GSRTC)</option>
                                 <option value="Highways & Border Security">Highways & Border Security</option>
@@ -995,27 +986,16 @@
                             </select>
                         </div>
                         <div>
-                            <label style="font-size: 11px; font-weight: 700; color: #cbd5e1; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 6px; display: block;">City / District</label>
-                            <select id="input-manual-cam-city" class="form-control" style="width: 100%; height: 42px; padding: 8px 12px; border-radius: 6px; border: 1px solid rgba(0, 210, 255, 0.25); background: #0f172a; color: #f8fafc; font-size: 13px;">
-                                <option value="Ahmedabad" selected>Ahmedabad</option>
-                                <option value="Gandhinagar">Gandhinagar</option>
-                                <option value="Surat">Surat</option>
-                                <option value="Vadodara">Vadodara</option>
-                                <option value="Rajkot">Rajkot</option>
-                                <option value="Jamnagar">Jamnagar</option>
-                                <option value="Somnath">Somnath</option>
-                                <option value="Valsad">Valsad</option>
-                                <option value="Dahod">Dahod</option>
-                                <option value="Dwarka">Dwarka</option>
-                            </select>
+                            <label style="font-size: 11px; font-weight: 700; color: #cbd5e1; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 6px; display: block;">City <span style="color: #ff1744;">*</span></label>
+                            <input type="text" id="input-manual-cam-city" class="form-control" placeholder="e.g. Ahmedabad" required style="width: 100%; height: 42px; padding: 8px 12px; border-radius: 6px; border: 1px solid rgba(0, 210, 255, 0.25); background: #0f172a; color: #f8fafc; font-size: 13px;">
                         </div>
                     </div>
 
                     <!-- Stream URL & Status -->
                     <div style="display: grid; grid-template-columns: 2.2fr 1fr; gap: 14px;">
                         <div>
-                            <label style="font-size: 11px; font-weight: 700; color: #cbd5e1; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 6px; display: block;">RTSP / Video Stream URL (Optional)</label>
-                            <input type="text" id="input-manual-cam-stream" class="form-control" placeholder="rtsp://... (auto-assigned if left blank)" style="width: 100%; height: 42px; padding: 8px 12px; border-radius: 6px; border: 1px solid rgba(0, 210, 255, 0.25); background: #0f172a; color: #f8fafc; font-size: 13px; font-family: monospace;">
+                            <label style="font-size: 11px; font-weight: 700; color: #cbd5e1; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 6px; display: block;">Camera Address <span style="color: #ff1744;">*</span></label>
+                            <input type="text" id="input-manual-cam-stream" class="form-control" placeholder="rtsp://192.168.1.20:554/stream1, video file path, or 0 for webcam" required style="width: 100%; height: 42px; padding: 8px 12px; border-radius: 6px; border: 1px solid rgba(0, 210, 255, 0.25); background: #0f172a; color: #f8fafc; font-size: 13px; font-family: monospace;">
                         </div>
                         <div>
                             <label style="font-size: 11px; font-weight: 700; color: #cbd5e1; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 6px; display: block;">Operational Status</label>

@@ -327,7 +327,7 @@ function initAICopilot() {
 
         const lastWaypoint = (window.lastTrajectoryData && window.lastTrajectoryData.waypoints && window.lastTrajectoryData.waypoints.length) 
             ? window.lastTrajectoryData.waypoints[window.lastTrajectoryData.waypoints.length - 1]
-            : { camera_id: "CAM-016", camera_name: "16 Visat P2", city: "Ahmedabad", speed_kmh: 64.0, direction: "Outbound North" };
+            : { camera_id: "DEMO", camera_name: "Demo camera", city: "Ahmedabad", speed_kmh: 64.0, direction: "Outbound North" };
 
         const payload = {
             plate_number: window.lastTrajectoryData ? window.lastTrajectoryData.plate_number : "GJ01AB1234",

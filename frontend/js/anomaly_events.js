@@ -17,7 +17,6 @@ let sentryPollInterval = null;
 function initAnomalyEventsModule() {
     loadActiveAnomalies();
     pollSentryTelemetry();
-    initTestCameraDropdown();
 
     // Start background sentry polling every 6 seconds
     if (sentryPollInterval) clearInterval(sentryPollInterval);
@@ -32,14 +31,14 @@ function initAnomalyEventsModule() {
         });
     }
 
-    // Scan / Sweep All 30 Live Streams Button
+    // Scan / Sweep All Live Streams Button
     const scanBtn = document.getElementById("btn-scan-live-crimes");
     if (scanBtn) {
         scanBtn.addEventListener("click", async () => {
             scanBtn.disabled = true;
             const originalHtml = scanBtn.innerHTML;
-            scanBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Sweeping All 30 Live Feeds...';
-            updateSentryStatusBar("SCANNING", "Multimodal AI Sentry analyzing all 30 Gujarat Police Sentinel live feeds in real time...");
+            scanBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Sweeping All Live Feeds...';
+            updateSentryStatusBar("SCANNING", "Multimodal AI Sentry analyzing all live feeds in real time...");
 
             try {
                 const res = await fetch("/api/events/scan-live", {
@@ -52,7 +51,7 @@ function initAnomalyEventsModule() {
                 await pollSentryTelemetry();
 
                 if (data.detected_count > 0) {
-                    updateSentryStatusBar("ALERT", `🚨 ${data.detected_count} Emergency Incident(s) Detected & Signaled Across 30 Feeds!`);
+                    updateSentryStatusBar("ALERT", `🚨 ${data.detected_count} Emergency Incident(s) Detected & Signaled!`);
                 } else {
                     updateSentryStatusBar("NORMAL", "🟢 30-Feed AI Sweep Complete: All cameras evaluated. Feeds clean — zero fighting, weapons, or collisions.");
                 }
@@ -115,6 +114,7 @@ function initAnomalyEventsModule() {
 
     if (openTestBtn && testBackdrop) {
         openTestBtn.addEventListener("click", () => {
+            initTestCameraDropdown();
             testBackdrop.style.display = "flex";
         });
     }
@@ -133,7 +133,11 @@ function initAnomalyEventsModule() {
         executeTestBtn.addEventListener("click", async () => {
             const camSel = document.getElementById("test-camera-select");
             const catSel = document.getElementById("test-category-select");
-            const cid = camSel ? camSel.value : "CAM-005";
+            const cid = camSel ? camSel.value : "";
+            if (!cid) {
+                alert("Add a camera first.");
+                return;
+            }
             const cat = catSel ? catSel.value : "PHYSICAL_ALTERCATION";
 
             executeTestBtn.disabled = true;
@@ -219,7 +223,7 @@ function renderSentryTelemetry(sentry) {
 
     if (statusText) {
         statusText.innerHTML = isRunning 
-            ? 'Autonomous Background Sentry: <span style="color:#10b981;">ACTIVE</span> (Looping All 30 Cameras)'
+            ? 'Autonomous Background Sentry: <span style="color:#10b981;">ACTIVE</span> (Looping All Cameras)'
             : 'Autonomous Background Sentry: <span style="color:#f59e0b;">PAUSED</span> (Standby)';
     }
 
@@ -234,61 +238,23 @@ function renderSentryTelemetry(sentry) {
         toggleBtn.className = isRunning ? "btn btn-outline-cyan btn-sm" : "btn btn-outline-warning btn-sm";
     }
 
-    if (camCount) camCount.textContent = `${sentry.cameras_monitored || 30} / 30 Active`;
+    if (camCount) camCount.textContent = `${sentry.cameras_monitored} Active`;
     if (sweepCount) sweepCount.textContent = sentry.total_sweeps || 0;
     if (crimeCount) crimeCount.textContent = sentry.total_crimes_detected || 0;
 }
 
 async function initTestCameraDropdown() {
     const sel = document.getElementById("test-camera-select");
-    if (!sel || sel.children.length > 0) return;
+    if (!sel) return;
 
     try {
         const res = await fetch("/api/cameras");
-        const cams = await res.json();
-        if (Array.isArray(cams) && cams.length > 0) {
-            sel.innerHTML = cams.map(c => `<option value="${c.cam_id}">${c.cam_id} &mdash; ${c.name} (${c.location || c.city || 'Ahmedabad'})</option>`).join("");
-            return;
-        }
-    } catch (e) {}
-
-    // Fallback default list of 30 Sentinel cameras
-    const fallback = [
-        "CAM-001 - 01 Airport Circle (Hansol)",
-        "CAM-002 - 02 Indira Bridge (Kotarpur)",
-        "CAM-003 - 03 Apollo Circle (Bhat)",
-        "CAM-004 - 04 Tapovan Circle (Chandkheda)",
-        "CAM-005 - 05 Visat teen Rasta (Visat)",
-        "CAM-006 - 06 Sabarmati Toll Naka (Sabarmati)",
-        "CAM-007 - 07 RTO Circle (Subhash Bridge)",
-        "CAM-008 - 08 Ranip Cross Road (Ranip)",
-        "CAM-009 - 09 Akhbarnagar Circle (Nava Vadaj)",
-        "CAM-010 - 10 Helmet Cross Road (Drive-In)",
-        "CAM-011 - 11 Shivranjani Cross Road (Satellite)",
-        "CAM-012 - 12 Nehrunagar Circle (Ambawadi)",
-        "CAM-013 - 13 Anjali Cross Road (Vasna)",
-        "CAM-014 - 14 Paldi Cross Road (Paldi)",
-        "CAM-015 - 15 Geeta Mandir ST Stand (Astodia)",
-        "CAM-016 - 16 Kalupur Railway Station (Kalupur)",
-        "CAM-017 - 17 Sarangpur Darwaja (Sarangpur)",
-        "CAM-018 - 18 CTM Cross Road (Amraiwadi)",
-        "CAM-019 - 19 Narol Circle (Narol)",
-        "CAM-020 - 20 Isanpur Cross Road (Isanpur)",
-        "CAM-021 - 21 Odhav Ring Road (Odhav)",
-        "CAM-022 - 22 Nikol Ring Road (Nikol)",
-        "CAM-023 - 23 Naroda Patiya (Naroda)",
-        "CAM-024 - 24 Bapunagar Cross Road (Bapunagar)",
-        "CAM-025 - 25 Vastral Cross Road (Vastral)",
-        "CAM-026 - 26 Danilimda Cross Road (Danilimda)",
-        "CAM-027 - 27 Jashodanagar Cross Road (Jashodanagar)",
-        "CAM-028 - 28 Sola Bhagwat (Sola)",
-        "CAM-029 - 29 SG Highway Gota (Gota)",
-        "CAM-030 - 30 Sanand Cross Road (Sarkhej)"
-    ];
-    sel.innerHTML = fallback.map(item => {
-        const cid = item.split(" ")[0];
-        return `<option value="${cid}">${item}</option>`;
-    }).join("");
+        const data = await res.json();
+        sel.innerHTML = data.cameras.length ? "" : '<option value="">No cameras yet</option>';
+        data.cameras.forEach(c => sel.add(new Option(`${c.camera_id} - ${c.name}`, c.camera_id)));
+    } catch (e) {
+        console.error("Error loading cameras:", e);
+    }
 }
 
 function updateSentryStatusBar(status, message) {
@@ -365,7 +331,7 @@ async function loadActiveAnomalies() {
                     <div id="custom-eval-output" style="margin-top:20px; text-align:left; display:none;"></div>
                 </div>
             `;
-            updateSentryStatusBar("NORMAL", "🟢 30 live streams monitored. Feeds normal — zero fighting, weapons, or road accidents.");
+            updateSentryStatusBar("NORMAL", "🟢 Live streams monitored. Feeds normal — zero fighting, weapons, or road accidents.");
 
             // Wire up custom image evaluation so the user can test any image on Gemini
             const customTrigger = document.getElementById("btn-custom-eval-trigger");

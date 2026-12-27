@@ -44,7 +44,7 @@ To maintain absolute technical rigor, the platform explicitly differentiates the
 ```
 [ PROTOTYPE VALIDATION (TODAY) ]
 One GPU Workstation (RTX 3060)
-  ├── Ingests 30 Live Gujarat Sentinel Feeds (rtsp://<RTSP_IP>:8554)
+  ├── Ingests the camera feeds added by the user
   ├── Executes YOLO26s (9.00ms) + Dual-Stage ANPR (42.3ms) Locally
   ├── Stores Registry, Events & Audit Ledger in SQLite (WAL Mode)
   └── Serves Tactical GIS Command HUD at http://localhost:8000 (or https:// with --ssl)
@@ -81,7 +81,7 @@ One GPU Workstation (RTX 3060)
 ```
                                   ┌─────────────────────────────────────────────────────────┐
                                   │      STATEWIDE DISTRIBUTED CCTV CAMERA SOURCES          │
-                                  │  (30 Live Sentinel Feeds / Scalable to 80,000 Statewide)│
+                                  │  (Feeds added by the user / Scalable to 80,000 Statewide)│
                                   └────────────────────────────┬────────────────────────────┘
                                                                │ RTSP / ONVIF / H.264 / H.265
                                   ┌────────────────────────────▼────────────────────────────┐
@@ -155,7 +155,7 @@ One GPU Workstation (RTX 3060)
    - Multi-modal evidence scoring combining OCR, visual ReID embeddings, and kinematic transit feasibility.
 
 3. **Pillar 3: Multi-Vendor VMS Federation Middleware**
-   - Standardized adapter interface connecting Police CSITMS via `ONVIFHikvisionAdapter`, Smart City ICCCs via `SmartCityICCCAdapter`, and direct RTSP/RTP streams via `RTSPAdapter`.
+   - Each camera is added by the user with its own address: RTSP, HTTP, webcam or video file.
 
 ---
 
@@ -169,7 +169,7 @@ One GPU Workstation (RTX 3060)
 * **Universal Multi-Modal Search:** Search historical and live footage using natural language, plate wildcards (`GJ01%`), vehicle photo upload (512-d cosine similarity), or spoken police radio voice commands.
 * **Convoy & Syndicate Matrix:** Evaluates spatio-temporal co-occurrences ($\Delta t \le 60\text{s}$) across identical camera chains to detect escort and accomplice vehicles.
 * **Predictive Roadblock Planner:** Calculates escape cones and computes squad response times versus suspect arrival ETAs.
-* **Crime Anomaly Sentry:** Real-time AI classification of physical altercations, brandished weapons, and traffic collisions across all 30 Sentinel cameras.
+* **Crime Anomaly Sentry:** Real-time AI classification of physical altercations, brandished weapons, and traffic collisions across all cameras.
 
 ---
 
@@ -195,11 +195,7 @@ One GPU Workstation (RTX 3060)
 
 Red EYE bridges heterogeneous departmental VMS systems into a unified operating picture:
 
-| Adapter Class | Protocol / Specification | Target Silo / Network | Streaming Ingestion Endpoint |
-| :--- | :--- | :--- | :--- |
-| **`ONVIFHikvisionAdapter`** | ONVIF Profile T / Hikvision ISAPI | Gujarat Police CSITMS Grid (14 cameras) | Direct RTSP bridge: `rtsp://<RTSP_IP>:8554/stream/camXX` |
-| **`SmartCityICCCAdapter`** | Smart City Open REST / ONVIF Profile S | Ahmedabad & Surat Smart City ICCC (10 cameras) | Direct RTSP bridge: `rtsp://<RTSP_IP>:8554/stream/camXX` |
-| **`RTSPAdapter`** | Direct RTSP / RTP (H.264 / AAC) | RTO Checkposts & Forest Feeds (6 cameras) | Direct RTSP stream: `rtsp://<RTSP_IP>:8554/stream/camXX` |
+The first prototype had one adapter per department. This version has no built-in cameras or adapters: each camera is added by the user with its own address (RTSP, HTTP, webcam or video file). See the [README](README.md#add-your-camera).
 
 ---
 
@@ -211,7 +207,7 @@ Red EYE bridges heterogeneous departmental VMS systems into a unified operating 
 * `GET /api/vehicles/anpr/search` — Plate search with VAHAN RTO records and eGujCop FIR flags.
 * `GET /api/tracking/trajectory/{plate}` — Multi-camera trajectory waypoints with kinematic transit speeds.
 * `GET /api/vms/clusters` — Multi-vendor VMS cluster telemetry and health monitoring.
-* `GET /api/vms/stream/{camera_id}` — Resolves camera stream URIs through protocol adapters.
+* `GET /api/vms/stream/{camera_id}` — Returns a camera's stream details.
 * `GET /api/tactical/forensic-dossier/{plate}` — Generates cryptographically signed Section 65B evidence dossier.
 * `GET /api/tactical/convoy-matrix/{plate}` — Co-occurrence syndicate analysis.
 * `GET /api/tactical/intercept-plan/{plate}` — Escape cone and downstream roadblock intercept planner.
@@ -227,11 +223,10 @@ Red EYE bridges heterogeneous departmental VMS systems into a unified operating 
 2. **`events`**: Video analytics observations (detections, tracks, bounding boxes, timestamps).
 3. **`vehicle_anpr`**: ANPR sightings linked to VAHAN owner data and eGujCop FIR flags.
 4. **`alerts`**: Real-time Threat Momentum (TMS) alerts with acknowledgment state.
-5. **`vms_clusters`**: Federated VMS cluster records, adapter types, and live health metrics.
-6. **`plate_reads`**: Granular per-frame OCR reads for temporal voting fusion.
-7. **`vehicle_events`**: Directional transit and dwell time records.
-8. **`review_queue`**: Human-in-the-loop queue for low-confidence ANPR verification.
-9. **`audit_logs`**: Tamper-evident ledger of all officer logins, stream views, and evidence exports.
+5. **`plate_reads`**: Granular per-frame OCR reads for temporal voting fusion.
+6. **`vehicle_events`**: Directional transit and dwell time records.
+7. **`review_queue`**: Human-in-the-loop queue for low-confidence ANPR verification.
+8. **`audit_logs`**: Tamper-evident ledger of all officer logins, stream views, and evidence exports.
 
 ---
 
@@ -242,7 +237,7 @@ Red EYE bridges heterogeneous departmental VMS systems into a unified operating 
 * **Tab 2: Live Surveillance Wall:** Hardware-rendered MJPEG stream with YOLO26s bounding boxes, ANPR HUD, and VLM scene scan.
 * **Tab 3: ANPR & VAHAN Search:** RTO vehicle database lookup, FIR watchlist flagging, and human-in-the-loop review queue.
 * **Tab 4: Suspect Trajectory Tracking:** Multi-modal evidence meters, AI Copilot brief, convoy detection matrix, roadblock grid, and animated GIS route replay.
-* **Tab 5: VMS Federation Matrix:** Cluster health monitoring, protocol adapters, and latency metrics.
+* **Tab 5: VMS Federation Matrix:** Cameras grouped by department and connection type.
 * **Tab 6: Blind-Spot & Gap Analytics:** 33-district surveillance density charts and deficit heatmaps.
 * **Tab 7: Real-Time Gemini Crime AI:** Live threat classification cards with instant police dispatch actions.
 

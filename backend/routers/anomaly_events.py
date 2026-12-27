@@ -8,7 +8,7 @@ from typing import Dict, List, Any, Optional
 from pydantic import BaseModel, Field
 from fastapi import APIRouter, HTTPException
 from core_ai.event_engine import AnomalyEventEngine, EventTier, crime_sentry_daemon
-from backend.database.seed_data import OFFICIAL_30_SENTINEL_GRID
+from backend.database.camera_registry import get_cameras
 
 router = APIRouter(prefix="/api/events", tags=["Universal Temporal Anomaly & Event Detection"])
 
@@ -117,13 +117,13 @@ def get_active_anomalies():
 @router.post("/scan-live")
 def trigger_gemini_crime_scan(req: Optional[ScanLiveCrimesRequest] = None):
     """
-    Triggers an authentic live-stream scan across all 30 Sentinel cameras or a specific node.
+    Triggers an authentic live-stream scan across all cameras or a specific node.
     Strictly detects:
     - PHYSICAL_ALTERCATION (Fighting)
     - WEAPON_DETECTED (Armed Persons)
     - ROAD_COLLISION (Accidents)
     """
-    all_cam_ids = [c["cam_id"] for c in OFFICIAL_30_SENTINEL_GRID]
+    all_cam_ids = [c["cam_id"] for c in get_cameras()]
     cam_id = req.camera_id if req else None
     if cam_id:
         evt = AnomalyEventEngine.scan_camera_for_crimes(cam_id)

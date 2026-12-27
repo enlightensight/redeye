@@ -750,11 +750,11 @@ class AnomalyEventEngine:
         import cv2
         from .indexer import get_authentic_camera_frame, EVIDENCE_DIR
         from .gemini_vlm import gemini_vlm
-        from backend.database.seed_data import OFFICIAL_30_SENTINEL_GRID
+        from backend.database.camera_registry import get_camera
 
-        cam_meta = next((c for c in OFFICIAL_30_SENTINEL_GRID if c["cam_id"] == camera_id), None)
+        cam_meta = get_camera(camera_id)
         cname = cam_meta["name"] if cam_meta else camera_id
-        city = cam_meta["city"] if cam_meta else "Ahmedabad"
+        city = cam_meta["city"] if cam_meta else ""
 
         if frame is None:
             frame = get_authentic_camera_frame(camera_id, allow_live_fetch=False)
@@ -851,11 +851,11 @@ class AnomalyEventEngine:
     @classmethod
     def scan_all_live_cameras_for_crimes(cls) -> List[Dict[str, Any]]:
         """
-        Iterates over all 30 cameras in the official Gujarat Police Sentinel grid
+        Iterates over all of the user's active cameras
         and executes real-time multimodal / local AI crime detection.
         """
-        from backend.database.seed_data import OFFICIAL_30_SENTINEL_GRID
-        all_cams = [c["cam_id"] for c in OFFICIAL_30_SENTINEL_GRID]
+        from backend.database.camera_registry import get_cameras
+        all_cams = [c["cam_id"] for c in get_cameras()]
         detected = []
         for cid in all_cams:
             try:
@@ -868,13 +868,13 @@ class AnomalyEventEngine:
 
 
 # ─────────────────────────────────────────────────────────────
-# BACKGROUND CRIME SENTRY DAEMON (CONTINUOUS 30-CAMERA PATROL)
+# BACKGROUND CRIME SENTRY DAEMON (CONTINUOUS PATROL)
 # ─────────────────────────────────────────────────────────────
 
 class CrimeSentryDaemon:
     """
     Autonomous background patrol daemon.
-    Continuously monitors all 30 Gujarat Police Sentinel cameras in background threads,
+    Continuously monitors the user's cameras in background threads,
     evaluating live stream frames with Google Gemini 2.5 Flash & Local Florence-2/YOLO intelligence.
     Dispatches instant Section 65B certified alerts over WebSockets upon incident verification.
     """
@@ -894,7 +894,7 @@ class CrimeSentryDaemon:
         self.total_sweeps = 0
         self.last_sweep_time = None
         self.total_crimes_detected = 0
-        self.cameras_monitored = 30
+        self.cameras_monitored = 0
         self.thread = threading.Thread(target=self._patrol_loop, daemon=True)
         self.thread.start()
 
@@ -903,8 +903,9 @@ class CrimeSentryDaemon:
         while True:
             if self.is_running:
                 try:
-                    from backend.database.seed_data import OFFICIAL_30_SENTINEL_GRID
-                    all_cams = [c["cam_id"] for c in OFFICIAL_30_SENTINEL_GRID]
+                    from backend.database.camera_registry import get_cameras
+                    all_cams = [c["cam_id"] for c in get_cameras()]
+                    self.cameras_monitored = len(all_cams)
                     for cid in all_cams:
                         if not self.is_running:
                             break
@@ -955,16 +956,16 @@ class CrimeSentryDaemon:
         import cv2
         import numpy as np
         from .indexer import get_authentic_camera_frame, EVIDENCE_DIR
-        from backend.database.seed_data import OFFICIAL_30_SENTINEL_GRID
+        from backend.database.camera_registry import get_camera
 
-        cam_meta = next((c for c in OFFICIAL_30_SENTINEL_GRID if c["cam_id"] == camera_id), None)
+        cam_meta = get_camera(camera_id)
         cname = cam_meta["name"] if cam_meta else camera_id
-        city = cam_meta["city"] if cam_meta else "Ahmedabad"
+        city = cam_meta["city"] if cam_meta else ""
 
         frame = get_authentic_camera_frame(camera_id, allow_live_fetch=False)
         if frame is None or frame.size == 0 or np.mean(frame) < 20:
             frame = np.full((1080, 1920, 3), 40, dtype=np.uint8)
-            cv2.putText(frame, f"AHMEDABAD POLICE CCTV | {cname}", (80, 120), cv2.FONT_HERSHEY_SIMPLEX, 1.2, (0, 210, 255), 2)
+            cv2.putText(frame, f"RED EYE | {cname}", (80, 120), cv2.FONT_HERSHEY_SIMPLEX, 1.2, (0, 210, 255), 2)
 
         annotated = frame.copy()
         h_img, w_img = annotated.shape[:2]

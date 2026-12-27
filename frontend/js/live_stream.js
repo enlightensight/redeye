@@ -3,12 +3,10 @@
  * Streams real-time MJPEG video with live bounding boxes and ANPR from /api/video/feed/{camera_id}
  */
 
-let currentCamId = "CAM-001";
+let currentCamId = "";
 
 document.addEventListener("DOMContentLoaded", () => {
     initLiveControls();
-    // Default to CAM-001 on startup
-    window.switchLiveCamera("CAM-001");
     pollCameraStatus();
     setInterval(pollCameraStatus, 30000);
 });
@@ -22,6 +20,7 @@ function pollCameraStatus() {
         if(selectBox) {
             Array.from(selectBox.options).forEach(opt => {
                 const cid = opt.value;
+                if (!cid) return;
                 const isOffline = offlineCams.includes(cid);
                 
                 // Clean the text first
@@ -197,6 +196,12 @@ window.switchLiveCamera = async function (cameraId) {
         selectQuick.value = cameraId;
     }
 
+    if (!cameraId) {
+        document.getElementById("live-cam-id").textContent = "NO CAMERA";
+        document.getElementById("live-cam-title").textContent = "Add your camera in the map tab with \"Add Camera Manually\"";
+        return;
+    }
+
     try {
         const res = await fetch(`/api/vms/stream/${cameraId}`);
         const data = await res.json();
@@ -239,6 +244,10 @@ window.switchLiveCamera = async function (cameraId) {
 
 async function runVLMScan() {
     const textEl = document.getElementById("florence-output-text");
+    if (!currentCamId) {
+        if (textEl) textEl.textContent = "Add and select a camera first.";
+        return;
+    }
     const badgeEl = document.getElementById("vlm-engine-badge");
     const containerEl = document.getElementById("vlm-structured-results");
 

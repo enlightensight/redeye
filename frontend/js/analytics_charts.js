@@ -203,10 +203,9 @@ window.loadVMSMatrix = async function() {
     try {
         const res = await fetch("/api/vms/clusters");
         const data = await res.json();
-        container.innerHTML = "";
+        container.innerHTML = data.clusters.length ? "" : "No cameras yet. Add yours in the map tab.";
 
         data.clusters.forEach(cl => {
-            const telem = cl.telemetry || {};
             const isOnline = cl.status === 'ONLINE';
             const card = document.createElement("div");
             card.className = "vms-card";
@@ -219,11 +218,10 @@ window.loadVMSMatrix = async function() {
                 </div>
                 <div class="vms-card-dept">Department: <strong>${cl.department}</strong></div>
                 <div class="vms-protocol-box">
-                    Adapter: <span class="vms-adapter-name">${cl.adapter_type.toUpperCase()}</span> | Protocol: <span class="vms-protocol-name">${telem.protocol || 'Standard RTSP'}</span>
+                    Adapter: <span class="vms-adapter-name">${cl.adapter_type.toUpperCase()}</span>
                 </div>
                 <div class="vms-card-footer">
-                    <span>Active Streams: <strong class="vms-stat-val">${cl.camera_count}</strong></span>
-                    <span>Uptime: <strong class="vms-stat-uptime">${telem.uptime_hours || 100} hrs</strong></span>
+                    <span>Active Cameras: <strong class="vms-stat-val">${cl.active_count} / ${cl.camera_count}</strong></span>
                 </div>
             `;
             container.appendChild(card);

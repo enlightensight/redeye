@@ -8,40 +8,8 @@ document.addEventListener("DOMContentLoaded", () => {
     initClock();
     initTabs();
     initKeyboardShortcuts();
-    fetchCameras();
     loadOverviewTelemetry();
 });
-
-window.globalCameras = [];
-
-async function fetchCameras() {
-    try {
-        const res = await fetch("/api/ingest");
-        if (!res.ok) throw new Error("Failed to fetch cameras");
-        const cameras = await res.json();
-        window.globalCameras = cameras;
-
-        const selectQuick = document.getElementById("select-cam-quick");
-        if (selectQuick) {
-            selectQuick.innerHTML = "";
-            cameras.forEach(cam => {
-                const opt = document.createElement("option");
-                opt.value = cam.camera_id;
-                opt.textContent = `${cam.camera_id} • ${cam.name}`;
-                selectQuick.appendChild(opt);
-            });
-            // Select first by default
-            if (cameras.length > 0) {
-                selectQuick.value = cameras[0].camera_id;
-                if (window.switchLiveCamera) {
-                    window.switchLiveCamera(cameras[0].camera_id);
-                }
-            }
-        }
-    } catch (err) {
-        console.error("Error fetching cameras:", err);
-    }
-}
 
 function initClock() {
     const clockEl = document.getElementById("hud-clock");
@@ -72,12 +40,9 @@ function initTabs() {
             }
 
             if (target === "tab-live" && window.switchLiveCamera) {
-                const imgEl = document.getElementById("live-stream-img");
                 const quickSelect = document.getElementById("select-cam-quick");
-                const camId = (quickSelect && quickSelect.value) ? quickSelect.value : (window.currentCamId || "CAM-001");
-                if (!imgEl || !imgEl.src || !imgEl.src.includes(`/api/video/feed/${camId}`)) {
-                    window.switchLiveCamera(camId);
-                }
+                const camId = quickSelect ? quickSelect.value : "";
+                window.switchLiveCamera(camId);
             }
             // Invalidate Leaflet map size on tab switch
             if (target === "tab-map" && window.gisMap) {

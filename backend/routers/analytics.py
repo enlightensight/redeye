@@ -33,9 +33,9 @@ def get_system_overview():
 
     return {
         "cameras": {
-            "total": c_row["total"] or 50,
-            "active": c_row["active"] or 47,
-            "offline": (c_row["total"] or 50) - (c_row["active"] or 47),
+            "total": c_row["total"],
+            "active": c_row["active"] or 0,
+            "offline": c_row["total"] - (c_row["active"] or 0),
             "statewide_target_scale": 80000
         },
         "anpr": {
@@ -47,8 +47,7 @@ def get_system_overview():
             "pending": a_row["pending_alerts"] or 0
         },
         "federation": {
-            "departments_connected": d_row["depts"] or 26,
-            "vms_clusters_online": 4,
+            "departments_connected": d_row["depts"],
             "network_protocol": "Edge JSON Metadata (<500 Mbps Statewide WAN)"
         }
     }
